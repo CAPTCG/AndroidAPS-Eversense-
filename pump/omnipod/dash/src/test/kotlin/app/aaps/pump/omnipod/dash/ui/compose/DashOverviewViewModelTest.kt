@@ -153,6 +153,21 @@ internal class DashOverviewViewModelTest {
     }
 
     @Test
+    fun `an activated pod without saved basal segments displays an unavailable rate`() {
+        val savedPod = """{"activationProgress":"COMPLETED","podStatus":"RUNNING_ABOVE_MIN_VOLUME",
+            "uniqueId":123,"basalProgram":{}}"""
+        whenever(preferences.getIfExists(DashStringNonPreferenceKey.PodState)).thenReturn(savedPod)
+        whenever(preferences.get(DashStringNonPreferenceKey.PodState)).thenReturn(savedPod)
+        podStateManager = OmnipodDashPodStateManagerImpl(aapsLogger, rxBus, preferences)
+        whenever(rh.gs(any<Int>(), anyVararg<Any>())).thenReturn("value")
+        whenever(rh.gs(CommonR.string.omnipod_common_overview_base_basal_rate)).thenReturn("Base basal rate")
+
+        val rows = createViewModel().uiState.value.infoRows.filterIsInstance<PumpInfoRow>()
+
+        assertThat(rows.single { it.label == "Base basal rate" }.value).isEqualTo("-")
+    }
+
+    @Test
     fun `discard removes the Bluetooth bond before clearing pod state`() {
         createViewModel().confirmDiscardPod()
 
