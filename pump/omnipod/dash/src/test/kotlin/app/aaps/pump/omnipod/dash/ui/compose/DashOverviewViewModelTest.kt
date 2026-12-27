@@ -120,6 +120,20 @@ internal class DashOverviewViewModelTest {
     )
 
     @Test
+    fun `an activated saved pod with no status still opens the overview`() {
+        val savedPod = """{"activationProgress":"COMPLETED","uniqueId":123}"""
+        whenever(preferences.getIfExists(DashStringNonPreferenceKey.PodState)).thenReturn(savedPod)
+        whenever(preferences.get(DashStringNonPreferenceKey.PodState)).thenReturn(savedPod)
+        podStateManager = OmnipodDashPodStateManagerImpl(aapsLogger, rxBus, preferences)
+        whenever(rh.gs(any<Int>(), anyVararg<Any>())).thenReturn("value")
+        whenever(rh.gs(CommonR.string.omnipod_common_overview_pod_status)).thenReturn("Pod status")
+
+        val rows = createViewModel().uiState.value.infoRows.filterIsInstance<PumpInfoRow>()
+
+        assertThat(rows.single { it.label == "Pod status" }.value).isEqualTo("-")
+    }
+
+    @Test
     fun `discard removes the Bluetooth bond before clearing pod state`() {
         createViewModel().confirmDiscardPod()
 

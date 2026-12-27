@@ -273,12 +273,12 @@ class DashOverviewViewModel(
             }
 
             // Base basal rate
-            val basalText = if (podStateManager.basalProgram != null && !podStateManager.isSuspended) {
+            val basalText = podStateManager.basalProgram?.takeUnless { podStateManager.isSuspended }?.let { program ->
                 ch.basalRateString(
-                    rate = PumpRate(omnipodDashPumpPlugin.model().determineCorrectBasalSize(podStateManager.basalProgram!!.rateAt(System.currentTimeMillis()))),
+                    rate = PumpRate(omnipodDashPumpPlugin.model().determineCorrectBasalSize(program.rateAt(System.currentTimeMillis()))),
                     isAbsolute = true
                 )
-            } else PLACEHOLDER
+            } ?: PLACEHOLDER
             add(PumpInfoRow(label = rh.gs(CommonR.string.omnipod_common_overview_base_basal_rate), value = basalText))
 
             // Temp basal
@@ -290,9 +290,9 @@ class DashOverviewViewModel(
             add(PumpInfoRow(label = rh.gs(CoreUiR.string.reservoir_label), value = reservoirText, level = reservoirLevel))
 
             // Total delivered
-            val totalDelivered = if (podStateManager.isActivationCompleted && podStateManager.pulsesDelivered != null) {
-                ch.insulinAmountString(PumpInsulin(podStateManager.pulsesDelivered!! * PodConstants.POD_PULSE_BOLUS_UNITS))
-            } else PLACEHOLDER
+            val totalDelivered = podStateManager.pulsesDelivered?.takeIf { podStateManager.isActivationCompleted }?.let { pulses ->
+                ch.insulinAmountString(PumpInsulin(pulses * PodConstants.POD_PULSE_BOLUS_UNITS))
+            } ?: PLACEHOLDER
             add(PumpInfoRow(label = rh.gs(CommonR.string.omnipod_common_overview_total_delivered), value = totalDelivered))
 
             // Active alerts
@@ -479,14 +479,15 @@ class DashOverviewViewModel(
                 }
             }
         } else {
-            if (podStateManager.podStatus!!.isRunning()) {
+            val podStatus = podStateManager.podStatus ?: return PLACEHOLDER
+            if (podStatus.isRunning()) {
                 if (podStateManager.isSuspended) {
                     rh.gs(CommonR.string.omnipod_common_pod_status_suspended)
                 } else {
                     rh.gs(CommonR.string.omnipod_common_pod_status_running)
                 }
             } else {
-                podStateManager.podStatus.toString()
+                podStatus.toString()
             }
         }
     }
