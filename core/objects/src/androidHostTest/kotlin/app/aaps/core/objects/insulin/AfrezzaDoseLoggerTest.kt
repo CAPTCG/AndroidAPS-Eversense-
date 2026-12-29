@@ -67,12 +67,15 @@ class AfrezzaDoseLoggerTest {
     }
 
     @Test
-    fun selectionIsReadFromTheSavedPreference() {
-        assertEquals(Curve.TRIO, logger.selectedCurve())
-        logger.selectCurve(Curve.AAPS)
-        verify(preferences).put(BooleanNonKey.AfrezzaUseSavedCurve, true)
-        whenever(preferences.get(BooleanNonKey.AfrezzaUseSavedCurve)).thenReturn(true)
+    fun missingPreferenceDefaultsToAapsAndAnExplicitTrioChoiceIsPreserved() {
+        val key = BooleanNonKey.AfrezzaUseSavedCurve
+        whenever(preferences.get(key)).thenAnswer { key.defaultValue }
         assertEquals(Curve.AAPS, logger.selectedCurve())
+
+        logger.selectCurve(Curve.TRIO)
+        verify(preferences).put(key, false)
+        whenever(preferences.get(key)).thenReturn(false)
+        assertEquals(Curve.TRIO, logger.selectedCurve())
     }
 
     @Test
