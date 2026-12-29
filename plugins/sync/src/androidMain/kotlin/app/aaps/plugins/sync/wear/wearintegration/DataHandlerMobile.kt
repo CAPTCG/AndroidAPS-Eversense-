@@ -337,31 +337,8 @@ class DataHandlerMobile(
         // Same pre-init gate as every other handler here. These reach the wizard/batch path, and before
         // ConfigBuilder.initialize() has run verifySelectionInCategories() the active APS is still null, so a
         // dose recompute would hit ProfileSealed's "APS not defined" guard.
-        onControlEvent<EventData.ActionAfrezzaPreCheck> { request ->
-            if (rejectIfNotReady() || rejectIfAapsClient()) return@onControlEvent
-            if (AfrezzaDoseLogger.recordedAmount(request.units) == null || afrezzaDoseLogger.configuration() == null) {
-                sendError("Afrezza is not configured or the cartridge size is invalid.")
-                return@onControlEvent
-            }
-            val pending = PendingAfrezza(UUID.randomUUID().toString(), request.sourceNodeId, request.units, dateUtil.now() + 60_000L)
-            pendingAfrezza.set(pending)
-            sendToWear(EventData.ConfirmAction("Afrezza", "Record the ${pending.units} U cartridge you already inhaled?", EventData.ActionAfrezzaConfirmed(pending.requestId)))
-        }
-        onControlEvent<EventData.ActionAfrezzaConfirmed> { confirmation ->
-            if (rejectIfNotReady() || rejectIfAapsClient()) return@onControlEvent
-            val pending = pendingAfrezza.get()
-            if (pending == null || pending.requestId != confirmation.requestId || pending.source != confirmation.sourceNodeId ||
-                dateUtil.now() > pending.expiresAt || !pendingAfrezza.compareAndSet(pending, null)
-            ) {
-                sendError("The Afrezza confirmation expired or was already used.")
-                return@onControlEvent
-            }
-            if (afrezzaDoseLogger.record(pending.units, Sources.Wear)) {
-                sendToWear(EventData.ConfirmAction("Afrezza", "Inhaled dose recorded.", returnCommand = null))
-            } else {
-                sendError("The Afrezza dose could not be recorded.")
-            }
-        }
+        onControlEvent<EventData.ActionAfrezzaPreCheck> { handleAfrezzaPreCheck(it) }
+        onControlEvent<EventData.ActionAfrezzaConfirmed> { handleAfrezzaConfirmed(it) }
         onControlEvent<EventData.ActionFillPresetPreCheck> {
             if (rejectIfNotReady()) return@onControlEvent
             handleFillPresetPreCheck(it)
@@ -691,6 +668,34 @@ class DataHandlerMobile(
             return true
         }
         return false
+    }
+
+    internal fun handleAfrezzaPreCheck(request: EventData.ActionAfrezzaPreCheck) {
+        if (rejectIfNotReady() || rejectIfAapsClient()) return
+        val message = AfrezzaDoseLogger.confirmationMessage(request.units)
+        if (message == null || afrezzaDoseLogger.configuration() == null) {
+            sendError("Afrezza is not configured or the cartridge size is invalid.")
+            return
+        }
+        val pending = PendingAfrezza(UUID.randomUUID().toString(), request.sourceNodeId, request.units, dateUtil.now() + 60_000L)
+        pendingAfrezza.set(pending)
+        sendToWear(EventData.ConfirmAction("Afrezza", message, EventData.ActionAfrezzaConfirmed(pending.requestId)))
+    }
+
+    internal suspend fun handleAfrezzaConfirmed(confirmation: EventData.ActionAfrezzaConfirmed) {
+        if (rejectIfNotReady() || rejectIfAapsClient()) return
+        val pending = pendingAfrezza.get()
+        if (pending == null || pending.requestId != confirmation.requestId || pending.source != confirmation.sourceNodeId ||
+            dateUtil.now() > pending.expiresAt || !pendingAfrezza.compareAndSet(pending, null)
+        ) {
+            sendError("The Afrezza confirmation expired or was already used.")
+            return
+        }
+        if (afrezzaDoseLogger.record(pending.units, Sources.Wear)) {
+            sendToWear(EventData.ConfirmAction("Afrezza", "Inhaled dose recorded.", returnCommand = null))
+        } else {
+            sendError("The Afrezza dose could not be recorded.")
+        }
     }
 
     /**

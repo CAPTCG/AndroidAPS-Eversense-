@@ -43,6 +43,11 @@ class AfrezzaDoseLogger(
 
     companion object {
 
+        fun confirmationMessage(units: Int): String? {
+            val recorded = recordedAmount(units)?.toString()?.removeSuffix(".0") ?: return null
+            return "Record the $units U cartridge you already inhaled?\nAmount recorded for IOB: $recorded U"
+        }
+
         // August26 models cartridge units with its U100-equivalent record convention.
         fun recordedAmount(units: Int): Double? = when (units) {
             4, 8, 12 -> units / 2.0

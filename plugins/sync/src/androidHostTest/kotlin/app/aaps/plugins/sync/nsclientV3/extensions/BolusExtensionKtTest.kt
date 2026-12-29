@@ -17,6 +17,19 @@ internal class BolusExtensionKtTest : TestBase() {
     val iCfg = ICfg(insulinLabel = "Fake", insulinEndTime = 9 * 3600 * 1000, insulinPeakTime = 60 * 60 * 1000, concentration = 1.0)
 
     @Test
+    fun inhaledDoseKeepsItsRecordedAmountAndConfigurationThroughNightscout() {
+        val inhaled = iCfg.copy(insulinLabel = "Afrezza", isInhaled = true)
+        val bolus = BS(timestamp = 10000, amount = 4.0, type = BS.Type.NORMAL, notes = "Afrezza inhaled (8 U)", iCfg = inhaled)
+
+        val restored = (bolus.toNSBolus().convertToRemoteAndBack() as NSBolus).toBolus(iCfg)
+
+        assertThat(restored.amount).isEqualTo(4.0)
+        assertThat(restored.notes).isEqualTo(bolus.notes)
+        assertThat(restored.iCfg).isEqualTo(inhaled)
+        assertThat(restored.ids.pumpId).isNull()
+    }
+
+    @Test
     fun toBolus() {
         var bolus = BS(
             timestamp = 10000,

@@ -16,6 +16,7 @@ import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AfrezzaDoseLoggerTest {
@@ -25,6 +26,18 @@ class AfrezzaDoseLoggerTest {
     private val hardLimits = mock<HardLimits>()
     private val persistence = mock<PersistenceLayer>()
     private val logger = AfrezzaDoseLogger(config, insulinManager, hardLimits, persistence, mock<DateUtil>())
+
+    @Test
+    fun confirmationShowsCartridgeAndRecordedAmounts() {
+        for ((cartridge, recorded) in listOf(4 to 2, 8 to 4, 12 to 6)) {
+            assertEquals(
+                "Record the $cartridge U cartridge you already inhaled?\nAmount recorded for IOB: $recorded U",
+                AfrezzaDoseLogger.confirmationMessage(cartridge)
+            )
+        }
+        assertNull(AfrezzaDoseLogger.confirmationMessage(6))
+        verifyNoInteractions(persistence)
+    }
 
     @Test
     fun recordsTheApprovedCartridgeMappingWithInhaledIdentity() = runTest {

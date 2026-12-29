@@ -44,7 +44,7 @@ fun AfrezzaDialogScreen(onDismiss: () -> Unit, onWizard: () -> Unit) {
             when {
                 logged -> Text("Inhaled dose recorded. Open the bolus calculator to enter carbs?")
                 error -> Text("The dose could not be recorded. Check the treatment history and insulin settings before trying again.")
-                selected != null -> Text("Record the $selected U cartridge you already inhaled?")
+                selected != null -> Text(AfrezzaDoseLogger.confirmationMessage(selected).orEmpty())
                 model.logger.configuration() == null -> Text("Set up a valid Afrezza profile in Insulin Management first.")
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(4, 8, 12).forEach { units ->

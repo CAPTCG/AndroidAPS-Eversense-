@@ -1,6 +1,7 @@
 package app.aaps.plugins.sync.wear.wearintegration
 import app.aaps.core.data.model.CarbsType
 import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.TT
 import app.aaps.core.data.pump.defs.PumpDescription
@@ -30,6 +31,7 @@ import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.TrendCalculator
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.interfaces.TextRef
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger
 import app.aaps.core.objects.runningMode.RunningModeGuard
 import app.aaps.core.objects.wizard.QuickWizard
 import app.aaps.core.objects.wizard.QuickWizardEntry
@@ -58,6 +60,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyBlocking
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 
 /**
@@ -147,6 +150,25 @@ class DataHandlerMobileWearBolusTest : TestBaseWithProfile() {
     // QuickWizard + full Wizard relay through the role-transparent WizardExecutor.
     private suspend fun stubWizardPrepared(bolusId: Long, lines: List<ConfirmationLine>) =
         whenever(wizardExecutor.prepare(any(), any())).thenReturn(ActionProgress.Prepared(bolusId, lines))
+    @Test fun `Afrezza preview shows both amounts and each Wear confirmation can record only once`() = runTest {
+        val logger = mock<AfrezzaDoseLogger>()
+        sut.afrezzaDoseLogger = logger
+        whenever(config.appInitialized).thenReturn(true)
+        whenever(logger.configuration()).thenReturn(ICfg("Afrezza", 16_200_000L, 3_300_000L, isInhaled = true))
+        whenever(logger.record(8, Sources.Wear)).thenReturn(true)
+
+        val preview = capturedConfirm { sut.handleAfrezzaPreCheck(EventData.ActionAfrezzaPreCheck(8)) }
+        assertThat(preview.message).isEqualTo("Record the 8 U cartridge you already inhaled?\nAmount recorded for IOB: 4 U")
+        verifyBlocking(logger, never()) { record(any(), any()) }
+
+        val confirmation = preview.returnCommand as EventData.ActionAfrezzaConfirmed
+        sut.handleAfrezzaConfirmed(confirmation)
+        sut.handleAfrezzaConfirmed(confirmation)
+
+        verifyBlocking(logger) { record(8, Sources.Wear) }
+        verifyNoInteractions(commandQueue, batchExecutor)
+    }
+
     @Test fun `bolus precheck relays via BatchExecutor and ships bolusId plus master lines`() = runTest {
         stubBatchPrepared(
             bolusId = 4242L,
