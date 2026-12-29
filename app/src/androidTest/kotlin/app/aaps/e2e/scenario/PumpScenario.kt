@@ -22,6 +22,7 @@ import app.aaps.core.interfaces.alerts.AlertKind
 import app.aaps.core.interfaces.alerts.CoreAlert
 import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationLevel
+import app.aaps.implementation.androidNotification.AlarmNotificationManager
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
 import app.aaps.core.interfaces.pump.PumpEnactResult
@@ -48,6 +49,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -65,7 +67,7 @@ import kotlin.time.Duration.Companion.seconds
  * - one bolus record for each bolus, with the amount the pump gave ([checkBolusRecords])
  * - a bolus the user stopped raises no alarm ([checkNoAlarm])
  * - the temp basal AAPS has is the one the pump runs ([checkTempBasal])
- * - the link closes when the queue is empty ([checkLinkClosed])
+ * - the link closes when the queue is empty ([checkLinkClosed]), unless the driver keeps it open by design
  * - a status read does not repeat itself ([checkNoBurst])
  *
  * The emulator runs fast unless the run is started with `-e emulatorSpeed real`: shorter actions, never a faster clock.
@@ -129,9 +131,9 @@ class PumpScenario(private val pump: PumpUnderTest) {
      * The user selects the virtual pump in the config builder, and later this pump again. It goes the way of the config
      * builder, with no hold of the queue: the new pump is enabled before the old one is disabled, so a pump is always
      * elected. Not the same as [reloadDriver]: for [away] another pump is the active one, and this driver is stopped.
-     * The emulated pump goes on with what it runs the whole time.
+     * The emulated pump goes on with what it runs the whole time. [whileAway] runs while this driver is stopped.
      */
-    fun switchPumpAwayAndBack(away: Long = SWITCH_AWAY_MS) {
+    fun switchPumpAwayAndBack(away: Long = SWITCH_AWAY_MS, whileAway: () -> Unit = {}) {
         val plugin = testGraphs.activePlugin.activePumpInternal as PluginBase
         val virtual = checkNotNull(testGraphs.activePlugin.getSpecificPluginsListByInterface(VirtualPump::class).firstOrNull()) { "No virtual pump" }
         testGraphs.configBuilder.performPluginSwitch(virtual, true, PluginType.PUMP)
@@ -139,6 +141,8 @@ class PumpScenario(private val pump: PumpUnderTest) {
         val driverPackage = plugin.javaClass.packageName
         awaitTrue("the services of ${pump.pluginName} are stopped", SERVICE_STOP_TIMEOUT) { runningServices().none { it.startsWith(driverPackage) } }
 
+        // What happens on the pump while this driver is stopped, as in another app that uses the pump meanwhile.
+        whileAway()
         SystemClock.sleep(away)
 
         testGraphs.configBuilder.performPluginSwitch(plugin, true, PluginType.PUMP)
@@ -225,6 +229,10 @@ class PumpScenario(private val pump: PumpUnderTest) {
                 commandQueue.withHold("scenario: test end", RELOAD_HOLD) {
                     plugin.setPluginEnabledAwaiting(PluginType.PUMP, false)
                     virtual?.setPluginEnabledAwaiting(PluginType.PUMP, true)
+                    // Elect the pump again, as ConfigBuilder does after a switch. Without it `activePump` of this
+                    // graph stays the stopped driver, and the status read Virtual Pump queues 6 s after its start
+                    // ("Pump driver changed") ran on that driver during the next test.
+                    testGraphs.activePlugin.verifySelectionInCategories().joinAll()
                 }
             }
         }
@@ -674,8 +682,9 @@ class PumpScenario(private val pump: PumpUnderTest) {
         }
     }
 
-    /** The queue closes the link when it has nothing more to do. */
+    /** The queue closes the link when it has nothing more to do. Not for a driver that keeps it open, see [PumpUnderTest.keepsLinkOpen]. */
     fun checkLinkClosed() {
+        if (pump.keepsLinkOpen) return
         awaitTrue("the link closes when the queue is empty", LINK_TIMEOUT) { !control.state().linkUp }
     }
 
