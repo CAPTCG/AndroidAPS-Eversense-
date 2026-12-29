@@ -92,11 +92,17 @@ class OfflineAfrezzaReplayTest : TestBaseWithProfile() {
         val peak = if (trio) 33.4 + 9.2 * f else 55.0
         val end = if (trio) 109.0 + 77.7 * f else 240.0
         val inhaled = BS(timestamp = zero, amount = cartridge / 2.0, type = BS.Type.NORMAL,
-            iCfg = ICfg("Afrezza", 240 * minute, 55 * minute, isInhaled = true))
+            notes = "Afrezza inhaled ($cartridge U)", iCfg = ICfg("Afrezza", 240 * minute, 55 * minute, isInhaled = true))
         val forecast = Array(48) { i ->
             val t = now + i * 5 * minute
             val age = at + i * 5.0
-            val af = if (trio) trioContribution(inhaled.amount, age, peak, end) else inhaled.iobCalc(t).let { it.iobContrib to it.activityContrib }
+            val expected = trioContribution(inhaled.amount, age, peak, end)
+            val actual = if (trio) inhaled.iobCalc(t) else inhaled.iCfg.iobCalcForTreatment(inhaled, t)
+            if (trio) {
+                check(kotlin.math.abs(actual.iobContrib - expected.first) < 1e-9)
+                check(kotlin.math.abs(actual.activityContrib - expected.second) < 1e-9)
+            }
+            val af = actual.iobContrib to actual.activityContrib
             val pump = state.pump.map { it.iobCalc(t) }
             val basal = state.basal.map { it.iobCalc(t) }
             val total = IobTotal(t, iob = af.first + pump.sumOf { it.iobContrib } + basal.sumOf { it.iobContrib },
