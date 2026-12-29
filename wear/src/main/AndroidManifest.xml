@@ -987,8 +987,9 @@
             android:theme="@style/WearAppCompatDark" />
         <activity
             android:name=".interaction.actions.AfrezzaActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/action_afrezza"
+            android:taskAffinity=""
             android:theme="@style/WearAppCompatDark" />
         <activity
             android:name=".interaction.actions.FillActivity"
