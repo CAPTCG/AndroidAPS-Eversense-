@@ -155,17 +155,19 @@ class DataHandlerMobileWearBolusTest : TestBaseWithProfile() {
         sut.afrezzaDoseLogger = logger
         whenever(config.appInitialized).thenReturn(true)
         whenever(logger.configuration()).thenReturn(ICfg("Afrezza", 16_200_000L, 3_300_000L, isInhaled = true))
-        whenever(logger.record(8, Sources.Wear)).thenReturn(true)
+        whenever(logger.selectedCurve()).thenReturn(AfrezzaDoseLogger.Curve.TRIO)
+        whenever(logger.record(8, AfrezzaDoseLogger.Curve.TRIO, Sources.Wear)).thenReturn(true)
 
         val preview = capturedConfirm { sut.handleAfrezzaPreCheck(EventData.ActionAfrezzaPreCheck(8)) }
-        assertThat(preview.message).isEqualTo("Record the 8 U cartridge you already inhaled?\nAmount recorded for IOB: 4 U")
-        verifyBlocking(logger, never()) { record(any(), any()) }
+        assertThat(preview.message).isEqualTo("Record the 8 U cartridge you already inhaled?\nAmount recorded for IOB: 4 U\nIOB curve: Trio draft")
+        verifyBlocking(logger, never()) { record(any(), any(), any()) }
 
         val confirmation = preview.returnCommand as EventData.ActionAfrezzaConfirmed
+        whenever(logger.selectedCurve()).thenReturn(AfrezzaDoseLogger.Curve.AAPS)
         sut.handleAfrezzaConfirmed(confirmation)
         sut.handleAfrezzaConfirmed(confirmation)
 
-        verifyBlocking(logger) { record(8, Sources.Wear) }
+        verifyBlocking(logger) { record(8, AfrezzaDoseLogger.Curve.TRIO, Sources.Wear) }
         verifyNoInteractions(commandQueue, batchExecutor)
     }
 

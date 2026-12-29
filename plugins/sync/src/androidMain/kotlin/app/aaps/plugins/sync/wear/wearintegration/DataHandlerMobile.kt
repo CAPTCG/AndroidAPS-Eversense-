@@ -182,7 +182,7 @@ class DataHandlerMobile(
     private val wizardExecutor: WizardExecutor,
 ) {
 
-    private data class PendingAfrezza(val requestId: String, val source: String?, val units: Int, val expiresAt: Long)
+    private data class PendingAfrezza(val requestId: String, val source: String?, val units: Int, val curve: AfrezzaDoseLogger.Curve, val expiresAt: Long)
 
     private val pendingAfrezza = AtomicReference<PendingAfrezza>()
 
@@ -672,12 +672,13 @@ class DataHandlerMobile(
 
     internal fun handleAfrezzaPreCheck(request: EventData.ActionAfrezzaPreCheck) {
         if (rejectIfNotReady() || rejectIfAapsClient()) return
-        val message = AfrezzaDoseLogger.confirmationMessage(request.units)
+        val curve = afrezzaDoseLogger.selectedCurve()
+        val message = AfrezzaDoseLogger.confirmationMessage(request.units, curve)
         if (message == null || afrezzaDoseLogger.configuration() == null) {
             sendError("Afrezza is not configured or the cartridge size is invalid.")
             return
         }
-        val pending = PendingAfrezza(UUID.randomUUID().toString(), request.sourceNodeId, request.units, dateUtil.now() + 60_000L)
+        val pending = PendingAfrezza(UUID.randomUUID().toString(), request.sourceNodeId, request.units, curve, dateUtil.now() + 60_000L)
         pendingAfrezza.set(pending)
         sendToWear(EventData.ConfirmAction("Afrezza", message, EventData.ActionAfrezzaConfirmed(pending.requestId)))
     }
@@ -691,7 +692,7 @@ class DataHandlerMobile(
             sendError("The Afrezza confirmation expired or was already used.")
             return
         }
-        if (afrezzaDoseLogger.record(pending.units, Sources.Wear)) {
+        if (afrezzaDoseLogger.record(pending.units, pending.curve, Sources.Wear)) {
             sendToWear(EventData.ConfirmAction("Afrezza", "Inhaled dose recorded.", returnCommand = null))
         } else {
             sendError("The Afrezza dose could not be recorded.")

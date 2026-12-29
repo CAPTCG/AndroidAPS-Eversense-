@@ -22,9 +22,9 @@ fun BS.iobCalc(time: Long): Iob =
 private fun BS.afrezzaIob(time: Long): Iob? {
     if (!iCfg.isInhaled || type != BS.Type.NORMAL || isBasalInsulin || ids.pumpId != null) return null
     val cartridge = when (notes) {
-        "Afrezza inhaled (4 U)" -> 4
-        "Afrezza inhaled (8 U)" -> 8
-        "Afrezza inhaled (12 U)" -> 12
+        "Afrezza inhaled (4 U)", "Afrezza inhaled (4 U) • Trio draft" -> 4
+        "Afrezza inhaled (8 U)", "Afrezza inhaled (8 U) • Trio draft" -> 8
+        "Afrezza inhaled (12 U)", "Afrezza inhaled (12 U) • Trio draft" -> 12
         else -> return null
     }
     if (amount != cartridge / 2.0) return null

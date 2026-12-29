@@ -30,6 +30,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +82,9 @@ import app.aaps.core.ui.compose.dialogs.OkDialog
 import app.aaps.core.ui.compose.icons.IcPluginInsulin
 import app.aaps.core.ui.compose.insulin.ConcentrationDropdown
 import app.aaps.core.ui.compose.masterEditingEnabled
+import app.aaps.core.ui.compose.metroViewModel
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger
+import app.aaps.ui.compose.afrezzaDialog.AfrezzaDialogViewModel
 import app.aaps.core.ui.compose.stringResource
 import app.aaps.ui.UiStrings
 import app.aaps.ui.compose.components.ManagementCarousel
@@ -423,6 +427,11 @@ fun InsulinManagementScreen(
 
                             Spacer(modifier = Modifier.height(16.dp))
 
+                            if (stored?.isInhaled == true && editingEnabled && canDefine) {
+                                AfrezzaCurveSelector()
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+
                             // Insulin activity graph
                             val editorICfg = viewModel.buildEditorICfg()
                             InsulinGraphCompose(
@@ -589,3 +598,24 @@ private fun PeakPresetChips(
 
 // --- Concentration Dropdown ---
 
+
+
+@Composable
+private fun AfrezzaCurveSelector() {
+    val logger = metroViewModel<AfrezzaDialogViewModel>().logger
+    if (!logger.canSelectCurve) return
+    var selected by remember(logger) { mutableStateOf(logger.selectedCurve()) }
+    Text("IOB curve for new Afrezza doses", style = MaterialTheme.typography.titleSmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AfrezzaDoseLogger.Curve.entries.forEach { curve ->
+            FilterChip(
+                selected = selected == curve,
+                onClick = {
+                    logger.selectCurve(curve)
+                    selected = curve
+                },
+                label = { Text(curve.label) }
+            )
+        }
+    }
+}

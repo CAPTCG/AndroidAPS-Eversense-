@@ -32,7 +32,7 @@ class AfrezzaDialogViewModel(val logger: AfrezzaDoseLogger) : ViewModel()
 fun AfrezzaDialogScreen(onDismiss: () -> Unit, onWizard: () -> Unit) {
     val model = metroViewModel<AfrezzaDialogViewModel>()
     val scope = rememberCoroutineScope()
-    var selection by remember { mutableStateOf<Int?>(null) }
+    var selection by remember { mutableStateOf<Pair<Int, AfrezzaDoseLogger.Curve>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var logged by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
@@ -44,11 +44,11 @@ fun AfrezzaDialogScreen(onDismiss: () -> Unit, onWizard: () -> Unit) {
             when {
                 logged -> Text("Inhaled dose recorded. Open the bolus calculator to enter carbs?")
                 error -> Text("The dose could not be recorded. Check the treatment history and insulin settings before trying again.")
-                selected != null -> Text(AfrezzaDoseLogger.confirmationMessage(selected).orEmpty())
+                selected != null -> Text(AfrezzaDoseLogger.confirmationMessage(selected.first, selected.second).orEmpty())
                 model.logger.configuration() == null -> Text("Set up a valid Afrezza profile in Insulin Management first.")
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(4, 8, 12).forEach { units ->
-                        TextButton(onClick = { selection = units }) { Text("$units U") }
+                        TextButton(onClick = { selection = units to model.logger.selectedCurve() }) { Text("$units U") }
                     }
                 }
             }
@@ -61,7 +61,7 @@ fun AfrezzaDialogScreen(onDismiss: () -> Unit, onWizard: () -> Unit) {
                     busy = true
                     scope.launch {
                         try {
-                            logged = model.logger.record(selected)
+                            logged = model.logger.record(selected.first, selected.second)
                             error = !logged
                         } catch (cancelled: CancellationException) {
                             throw cancelled

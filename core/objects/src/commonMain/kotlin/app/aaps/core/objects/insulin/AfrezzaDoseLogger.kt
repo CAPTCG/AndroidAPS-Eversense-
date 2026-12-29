@@ -9,6 +9,8 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.insulin.InsulinManager
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.HardLimits
+import app.aaps.core.keys.BooleanNonKey
+import app.aaps.core.keys.interfaces.Preferences
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -21,8 +23,22 @@ class AfrezzaDoseLogger(
     private val insulinManager: InsulinManager,
     private val hardLimits: HardLimits,
     private val persistence: PersistenceLayer,
-    private val dateUtil: DateUtil
+    private val dateUtil: DateUtil,
+    private val preferences: Preferences
 ) {
+
+    enum class Curve(val label: String) {
+        AAPS("Saved AAPS profile"),
+        TRIO("Trio draft")
+    }
+
+    val canSelectCurve: Boolean get() = !config.AAPSCLIENT
+
+    fun selectedCurve(): Curve = if (preferences.get(BooleanNonKey.AfrezzaUseSavedCurve)) Curve.AAPS else Curve.TRIO
+
+    fun selectCurve(curve: Curve) {
+        if (canSelectCurve) preferences.put(BooleanNonKey.AfrezzaUseSavedCurve, curve == Curve.AAPS)
+    }
 
     fun configuration(): ICfg? =
         if (config.AAPSCLIENT) null
@@ -30,11 +46,11 @@ class AfrezzaDoseLogger(
             it.isInhaled && it.isUsable && it.dia in hardLimits.diaInhaledRange() && it.peak in hardLimits.peakInhaledRange()
         }?.copy()
 
-    suspend fun record(units: Int, source: Sources = Sources.InsulinDialog): Boolean {
+    suspend fun record(units: Int, curve: Curve, source: Sources = Sources.InsulinDialog): Boolean {
         val amount = recordedAmount(units) ?: return false
         val insulin = configuration() ?: return false
         val result = persistence.insertOrUpdateBolus(
-            bolus = BS(timestamp = dateUtil.now(), amount = amount, type = BS.Type.NORMAL, notes = "Afrezza inhaled ($units U)", iCfg = insulin),
+            bolus = BS(timestamp = dateUtil.now(), amount = amount, type = BS.Type.NORMAL, notes = "Afrezza inhaled ($units U) • ${curve.label}", iCfg = insulin),
             action = Action.BOLUS,
             source = source
         )
@@ -43,9 +59,9 @@ class AfrezzaDoseLogger(
 
     companion object {
 
-        fun confirmationMessage(units: Int): String? {
+        fun confirmationMessage(units: Int, curve: Curve): String? {
             val recorded = recordedAmount(units)?.toString()?.removeSuffix(".0") ?: return null
-            return "Record the $units U cartridge you already inhaled?\nAmount recorded for IOB: $recorded U"
+            return "Record the $units U cartridge you already inhaled?\nAmount recorded for IOB: $recorded U\nIOB curve: ${curve.label}"
         }
 
         // August26 models cartridge units with its U100-equivalent record convention.

@@ -27,6 +27,17 @@ class AfrezzaIobTest {
     }
 
     @Test
+    fun explicitCurveMarkersKeepEachDoseOnItsOwnCurve() {
+        val legacy = dose(8)
+        val trio = legacy.copy(notes = "Afrezza inhaled (8 U) • Trio draft")
+        val aaps = legacy.copy(notes = "Afrezza inhaled (8 U) • Saved AAPS profile")
+        val now = 120 * minute
+        assertEquals(legacy.iobCalc(now), trio.iobCalc(now))
+        assertEquals(inhaled.iobCalcForTreatment(aaps, now), aaps.iobCalc(now))
+        assertTrue(aaps.iobCalc(now).iobContrib > trio.iobCalc(now).iobContrib)
+    }
+
+    @Test
     fun pumpAndUnrecognizedRecordsKeepTheirSavedCurve() {
         for (bolus in listOf(
             dose(8).copy(iCfg = pump),

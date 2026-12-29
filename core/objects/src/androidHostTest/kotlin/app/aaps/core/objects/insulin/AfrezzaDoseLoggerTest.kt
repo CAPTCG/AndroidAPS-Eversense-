@@ -7,11 +7,15 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.insulin.InsulinManager
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.HardLimits
+import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.BooleanNonKey
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger.Curve
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import kotlin.test.assertEquals
@@ -25,17 +29,18 @@ class AfrezzaDoseLoggerTest {
     private val insulinManager = mock<InsulinManager>()
     private val hardLimits = mock<HardLimits>()
     private val persistence = mock<PersistenceLayer>()
-    private val logger = AfrezzaDoseLogger(config, insulinManager, hardLimits, persistence, mock<DateUtil>())
+    private val preferences = mock<Preferences>()
+    private val logger = AfrezzaDoseLogger(config, insulinManager, hardLimits, persistence, mock<DateUtil>(), preferences)
 
     @Test
     fun confirmationShowsCartridgeAndRecordedAmounts() {
         for ((cartridge, recorded) in listOf(4 to 2, 8 to 4, 12 to 6)) {
             assertEquals(
-                "Record the $cartridge U cartridge you already inhaled?\nAmount recorded for IOB: $recorded U",
-                AfrezzaDoseLogger.confirmationMessage(cartridge)
+                "Record the $cartridge U cartridge you already inhaled?\nAmount recorded for IOB: $recorded U\nIOB curve: Trio draft",
+                AfrezzaDoseLogger.confirmationMessage(cartridge, Curve.TRIO)
             )
         }
-        assertNull(AfrezzaDoseLogger.confirmationMessage(6))
+        assertNull(AfrezzaDoseLogger.confirmationMessage(6, Curve.AAPS))
         verifyNoInteractions(persistence)
     }
 
@@ -52,18 +57,30 @@ class AfrezzaDoseLoggerTest {
             PersistenceLayer.TransactionResult<BS>().apply { inserted.add(bolus) }
         }
 
-        for (units in listOf(4, 8, 12)) assertTrue(logger.record(units))
+        for (units in listOf(4, 8, 12)) assertTrue(logger.record(units, Curve.TRIO))
 
         assertEquals(listOf(2.0, 4.0, 6.0), saved.map { it.amount })
+        assertEquals(listOf(4, 8, 12).map { "Afrezza inhaled ($it U) • Trio draft" }, saved.map { it.notes })
+        logger.record(8, Curve.AAPS)
+        assertEquals("Afrezza inhaled (8 U) • Saved AAPS profile", saved.last().notes)
         assertTrue(saved.all { it.iCfg.isInhaled && it.ids.pumpId == null })
     }
 
     @Test
+    fun selectionIsReadFromTheSavedPreference() {
+        assertEquals(Curve.TRIO, logger.selectedCurve())
+        logger.selectCurve(Curve.AAPS)
+        verify(preferences).put(BooleanNonKey.AfrezzaUseSavedCurve, true)
+        whenever(preferences.get(BooleanNonKey.AfrezzaUseSavedCurve)).thenReturn(true)
+        assertEquals(Curve.AAPS, logger.selectedCurve())
+    }
+
+    @Test
     fun invalidCartridgesAndClientRequestsDoNotWriteTreatments() = runTest {
-        assertFalse(logger.record(6))
+        assertFalse(logger.record(6, Curve.AAPS))
 
         whenever(config.AAPSCLIENT).thenReturn(true)
-        assertFalse(logger.record(4))
+        assertFalse(logger.record(4, Curve.AAPS))
 
         verifyNoInteractions(persistence)
     }

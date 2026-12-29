@@ -9,6 +9,7 @@ enum class BooleanNonKey(
     override val exportable: Boolean = true
 ) : BooleanNonPreferenceKey {
 
+    AfrezzaUseSavedCurve("afrezza_use_saved_curve", false),
     GeneralSetupWizardProcessed("startupwizard_processed", false),
     SetupWizardIUnderstand("I_understand", false),
     ObjectivesLoopUsed("ObjectivesLoopUsed", false),

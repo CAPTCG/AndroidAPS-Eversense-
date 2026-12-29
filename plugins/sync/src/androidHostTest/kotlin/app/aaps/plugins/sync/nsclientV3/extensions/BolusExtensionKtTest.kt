@@ -19,7 +19,7 @@ internal class BolusExtensionKtTest : TestBase() {
     @Test
     fun inhaledDoseKeepsItsRecordedAmountAndConfigurationThroughNightscout() {
         val inhaled = iCfg.copy(insulinLabel = "Afrezza", isInhaled = true)
-        val bolus = BS(timestamp = 10000, amount = 4.0, type = BS.Type.NORMAL, notes = "Afrezza inhaled (8 U)", iCfg = inhaled)
+        val bolus = BS(timestamp = 10000, amount = 4.0, type = BS.Type.NORMAL, notes = "Afrezza inhaled (8 U) • Trio draft", iCfg = inhaled)
 
         val restored = (bolus.toNSBolus().convertToRemoteAndBack() as NSBolus).toBolus(iCfg)
 
