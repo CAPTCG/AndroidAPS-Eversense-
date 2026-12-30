@@ -86,8 +86,8 @@ enum class ExternalOptions(val filename: String) {
     EMULATE_EVERSENSE("emulate_eversense"),
     ENABLE_OMNIPOD_DRIFT_COMPENSATION("omnipod_drift_compensation");
 
-    /** An emulated pump or sensor, which needs no Bluetooth of the phone. */
-    val isEmulator: Boolean get() = name.startsWith("EMULATE_")
+    /** An emulated pump, which needs no Bluetooth of the phone. Not an emulated sensor: the pump beside it can be a real one. */
+    val isPumpEmulator: Boolean get() = this != EMULATE_EVERSENSE && name.startsWith("EMULATE_")
 }
 
 @Suppress("PropertyName")

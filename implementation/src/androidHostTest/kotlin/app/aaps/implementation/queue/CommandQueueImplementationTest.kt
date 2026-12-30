@@ -620,6 +620,20 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
         verifyBluetoothOffCard(never())
     }
 
+    /** An emulated sensor says nothing about the pump: it can be a real one, and that one needs Bluetooth. */
+    @Test
+    fun `a real pump beside an emulated sensor fails with Bluetooth off`() = runTest {
+        whenever(notificationManager.notifications).thenReturn(MutableStateFlow(emptyList()))
+        whenever(config.isEnabled(ExternalOptions.EMULATE_EVERSENSE)).thenReturn(true)
+
+        val result = bolusOn(TestCommandExecutionPlatform().apply { bluetoothOff = true }, allowedOffSeconds = 0)
+
+        assertThat(result.success).isFalse()
+        assertThat(result.comment).isEqualTo("Bluetooth is off on the phone")
+        assertThat(testPumpPlugin.connectCalls).isEqualTo(0)
+        verifyBluetoothOffCard(times(1))
+    }
+
     /** A queue with a real [CommandExecutor], so a bolus is really given by the TestPumpPlugin. */
     private fun useRealExecutor() {
         lateinit var executor: CommandExecutor
