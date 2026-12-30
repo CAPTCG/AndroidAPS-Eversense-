@@ -1515,6 +1515,65 @@ class O5PumpPluginTest : TestBaseWithProfile() {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `a fault during cancel recovery requires a matching programming sequence`(accepted: Boolean) = runBlocking<Unit> {
+        whenever(podStateManager.podId).thenReturn(12345L)
+        whenever(podStateManager.msgSequenceNumber).thenReturn(4)
+        whenever(podStateManager.deliveryStatus).thenReturn(DeliveryStatus.TEMP_BASAL_ACTIVE)
+        whenever(bleManager.connect()).thenReturn(Observable.empty())
+        val response = mock<DefaultStatusResponse>()
+        whenever(bleManager.sendCommand(any(), any())).thenAnswer {
+            when (val command = it.getArgument<Command>(0)) {
+                is StopDeliveryCommand -> Observable.error<PodEvent>(IllegalStateException("Pod refused"))
+                is GetStatusCommand -> Observable.defer {
+                    whenever(podStateManager.isPodKaput).thenReturn(true)
+                    whenever(podStateManager.deliveryStatus).thenReturn(DeliveryStatus.SUSPENDED)
+                    whenever(podStateManager.sequenceNumberOfLastProgrammingCommand).thenReturn(if (accepted) 4 else 9)
+                    Observable.just<PodEvent>(PodEvent.ResponseReceived(command, response))
+                }
+                else -> error("Unexpected command")
+            }
+        }
+
+        val result = plugin.cancelTempBasal(enforceNew = false)
+
+        assertThat(result.success).isEqualTo(accepted)
+        assertThat(result.enacted).isEqualTo(accepted)
+    }
+
+    @Test
+    fun `a fault without a reported sequence leaves the cancel pending`() = runBlocking<Unit> {
+        val pending = O5PodStateManager.PendingDoseCommand(
+            type = O5PodStateManager.PendingDoseType.TEMP_BASAL_CANCEL, startedAt = 123L, sequenceNumber = 4
+        )
+        whenever(podStateManager.pendingDoseCommand).thenReturn(pending)
+        whenever(podStateManager.isPodKaput).thenReturn(true)
+        whenever(podStateManager.deliveryStatus).thenReturn(DeliveryStatus.SUSPENDED)
+
+        plugin.reconcilePendingDose()
+
+        verify(podStateManager, never()).pendingDoseCommand = null
+        verify(podStateManager, never()).activeTempBasalRate = null
+    }
+
+    @Test
+    fun `a fault stopped pod does not confirm a pending suspend with a different sequence`() = runBlocking<Unit> {
+        val pending = O5PodStateManager.PendingDoseCommand(
+            type = O5PodStateManager.PendingDoseType.SUSPEND, startedAt = 123L, sequenceNumber = 4
+        )
+        whenever(podStateManager.pendingDoseCommand).thenReturn(pending)
+        whenever(podStateManager.isPodKaput).thenReturn(true)
+        whenever(podStateManager.deliveryStatus).thenReturn(DeliveryStatus.SUSPENDED)
+        whenever(podStateManager.sequenceNumberOfLastProgrammingCommand).thenReturn(9)
+
+        plugin.reconcilePendingDose()
+
+        verify(podStateManager, never()).deliverySuspended = true
+        verify(podStateManager, never()).suspendAlertsEnabled = true
+        verify(podStateManager).pendingDoseCommand = null
+    }
+
     @Test
     fun `a lost temp basal cancel reply reads fresh status before reporting success`() = runBlocking {
         whenever(podStateManager.podId).thenReturn(12345L)

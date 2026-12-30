@@ -716,7 +716,10 @@ class O5PumpPlugin @Inject constructor(
         val deliveryStatus = podStateManager.deliveryStatus
         if (pending.type == O5PodStateManager.PendingDoseType.SUSPEND) {
             when {
-                deliveryStatus?.suspended() == true -> confirmSuspension(pending)
+                deliveryStatus?.suspended() == true && (!podStateManager.isPodKaput || programmingSequenceMatches(pending)) ->
+                    confirmSuspension(pending)
+                podStateManager.isPodKaput && pending.sequenceNumber != null && podStateManager.sequenceNumberOfLastProgrammingCommand != null ->
+                    podStateManager.pendingDoseCommand = null
                 deliveryStatus?.basalActive() == true || deliveryStatus?.tempBasalActive() == true ->
                     podStateManager.pendingDoseCommand = null
             }
@@ -819,7 +822,9 @@ class O5PumpPlugin @Inject constructor(
             O5PodStateManager.PendingDoseType.TEMP_BASAL_START -> Unit // Settled above using delivery status.
 
             O5PodStateManager.PendingDoseType.TEMP_BASAL_CANCEL  ->
-                if (podStateManager.deliveryStatus?.tempBasalActive() != true) {
+                if (podStateManager.deliveryStatus?.tempBasalActive() != true &&
+                    (!podStateManager.isPodKaput || acceptedByPod)
+                ) {
                     podStateManager.activeTempBasalStartTime = null
                     podStateManager.activeTempBasalRate = null
                     podStateManager.activeTempBasalDurationMinutes = null
@@ -904,6 +909,12 @@ class O5PumpPlugin @Inject constructor(
         pumpEnactResultProvider().success(false).enacted(false)
             .comment(rh.gs(R.string.omnipod_5_error_unresolved_dose_pending))
 
+    private fun programmingSequenceMatches(pending: O5PodStateManager.PendingDoseCommand): Boolean {
+        val sent = pending.sequenceNumber ?: return false
+        val reported = podStateManager.sequenceNumberOfLastProgrammingCommand ?: return false
+        return (sent.toInt() and 0x0f) == (reported.toInt() and 0x0f)
+    }
+
     /**
      * Whether the pod's delivery status positively shows [pending] took effect - the fallback
      * for when the sequence number cannot decide it (mirrors OmnipodKit's
@@ -920,7 +931,7 @@ class O5PumpPlugin @Inject constructor(
         return when (pending.type) {
             O5PodStateManager.PendingDoseType.BOLUS             -> status.bolusDeliveringActive()
             O5PodStateManager.PendingDoseType.TEMP_BASAL_START  -> status.tempBasalActive()
-            O5PodStateManager.PendingDoseType.TEMP_BASAL_CANCEL -> !status.tempBasalActive()
+            O5PodStateManager.PendingDoseType.TEMP_BASAL_CANCEL -> !status.tempBasalActive() && !podStateManager.isPodKaput
             O5PodStateManager.PendingDoseType.BASAL_PROGRAM     -> false
             O5PodStateManager.PendingDoseType.SUSPEND           -> status.suspended()
         }
@@ -1499,11 +1510,12 @@ class O5PumpPlugin @Inject constructor(
 
     private suspend fun cancelActiveTempBasal() {
         avoidSequenceClash()
-        podStateManager.pendingDoseCommand = O5PodStateManager.PendingDoseCommand(
+        val pending = O5PodStateManager.PendingDoseCommand(
             type = O5PodStateManager.PendingDoseType.TEMP_BASAL_CANCEL,
             startedAt = System.currentTimeMillis(),
             sequenceNumber = podStateManager.msgSequenceNumber.toShort()
         )
+        podStateManager.pendingDoseCommand = pending
         armStatusChecker()
         // StopDeliveryCommand defaults its beep to LONG_SINGLE_BEEP, and the loop stops the temp
         // basal before setting a new one on most cycles - so the pod beeped once every cycle,
@@ -1526,6 +1538,11 @@ class O5PumpPlugin @Inject constructor(
             if (!readStatusForRecovery()) throw e
             val status = podStateManager.deliveryStatus
             if (status == null || (!status.basalActive() && !status.suspended())) throw e
+        }
+        // A fault can stop delivery without accepting this command.
+        if (podStateManager.isPodKaput && !programmingSequenceMatches(pending)) {
+            if (podStateManager.sequenceNumberOfLastProgrammingCommand != null) podStateManager.pendingDoseCommand = null
+            error("Omnipod 5 did not accept the temporary basal cancellation")
         }
         podStateManager.activeTempBasalStartTime = null
         podStateManager.activeTempBasalRate = null
@@ -1683,7 +1700,9 @@ class O5PumpPlugin @Inject constructor(
         podStateManager.pendingDoseCommand = pending
         armStatusChecker()
         requireDefaultStatus(sendCommand(command, DefaultStatusResponse::class)).blockingAwait()
-        check(podStateManager.deliveryStatus?.suspended() == true) { "Omnipod 5 did not confirm suspension" }
+        check(podStateManager.deliveryStatus?.suspended() == true &&
+            (!podStateManager.isPodKaput || programmingSequenceMatches(pending))
+        ) { "Omnipod 5 did not confirm suspension" }
         confirmSuspension(pending)
     }
 
