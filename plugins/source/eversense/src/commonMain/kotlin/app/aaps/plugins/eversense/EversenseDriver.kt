@@ -30,8 +30,10 @@ import app.aaps.plugins.eversense.cloud.Eversense365UploadPage
 import app.aaps.plugins.eversense.cloud.EversenseCloudUploadStatus
 import app.aaps.plugins.eversense.packets.e365.LogType
 import app.aaps.plugins.eversense.packets.EversenseE3Communicator
+import app.aaps.plugins.eversense.packets.AlarmOptions365
 import app.aaps.plugins.eversense.packets.GlucoseAlarmThresholds
 import app.aaps.plugins.eversense.packets.readGlucoseAlarmThresholds
+import app.aaps.plugins.eversense.packets.writeAlarmOptions365
 import app.aaps.plugins.eversense.packets.writeGlucoseAlarmThreshold
 import app.aaps.plugins.eversense.packets.writeHighAlarmEnabled
 import app.aaps.plugins.eversense.packets.e3.GetCalibrationReadinessPacket
@@ -477,16 +479,22 @@ class EversenseDriver internal constructor(
         original: GlucoseAlarmThresholds,
         low: Int,
         high: Int,
-        highEnabled: Boolean
+        highEnabled: Boolean,
+        options365: AlarmOptions365? = original.options365
     ): GlucoseAlarmThresholds? = try {
-        withReadySession(ALARM_SETTINGS_TIMEOUT) {
+        // Once the task begins, wait for the packet deadlines and read-back.
+        withReadySession(ALARM_SETTINGS_TIMEOUT, queueTimeoutOnly = true) {
             if (deviceId != original.deviceId) return@withReadySession null
             val current = readGlucoseAlarmThresholds(is365)
-            if (current != original || !current.accepts(low, high)) return@withReadySession current.also(::publishAlarmThresholds)
+            val currentOptions = current.options365
+            val validOptions = if (options365 == null) currentOptions == null else currentOptions != null &&
+                (options365.highSnoozeMinutes == currentOptions.highSnoozeMinutes || options365.highSnoozeMinutes in AlarmOptions365.highSnoozeChoices)
+            if (current != original || !current.accepts(low, high) || !validOptions) return@withReadySession current.also(::publishAlarmThresholds)
             try {
                 if (low != current.low) writeGlucoseAlarmThreshold(is365, low = true, value = low)
                 if (high != current.high) writeGlucoseAlarmThreshold(is365, low = false, value = high)
                 if (highEnabled != current.highEnabled) writeHighAlarmEnabled(is365, highEnabled)
+                if (currentOptions != null && options365 != null) writeAlarmOptions365(currentOptions, options365)
             } catch (e: EversenseWriteException) {
                 aapsLogger.warn(LTag.BGSOURCE, "Transmitter alarm threshold write failed: $e")
             }
@@ -546,10 +554,15 @@ class EversenseDriver internal constructor(
     }
 
     /** Runs [block] on the ready link, in its turn with the link's other work. */
-    private suspend fun <T> withReadySession(timeout: Duration, block: suspend EversenseSession.() -> T): T {
+    private suspend fun <T> withReadySession(
+        timeout: Duration,
+        queueTimeoutOnly: Boolean = false,
+        block: suspend EversenseSession.() -> T
+    ): T {
         val ready = withContext(dispatcher) { session?.takeIf { isConnected() } } ?: throw EversenseLinkUnavailableException("Transmitter is not connected")
+        if (queueTimeoutOnly) return withContext(dispatcher) { ready.perform(queueTimeout = timeout, block = block) }
         return try {
-            withTimeout(timeout) { withContext(dispatcher) { ready.perform(block) } }
+            withTimeout(timeout) { withContext(dispatcher) { ready.perform(block = block) } }
         } catch (e: TimeoutCancellationException) {
             throw EversenseWriteException("No answer in $timeout")
         }

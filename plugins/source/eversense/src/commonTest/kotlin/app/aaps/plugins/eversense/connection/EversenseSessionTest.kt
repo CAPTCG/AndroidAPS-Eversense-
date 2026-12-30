@@ -44,6 +44,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * One connection to a transmitter: the frames it receives, the packets it sends and the sign-in. The test plays the
@@ -318,6 +319,39 @@ class EversenseSessionTest {
             assertIs<EversenseWriteException>(runCatching { session.perform { 42 } }.exceptionOrNull())
             release.complete(Unit)
         }
+    }
+
+    @Test fun expiredQueuedAlarmWriteNeverReachesTheTransmitter(): Unit = sessionTest { setup ->
+        with(setup) {
+            receiveOnly()
+            val release = CompletableDeferred<Unit>()
+            val holdingSession = async { session.perform { release.await() } }
+            runCurrent()
+            val queued = async {
+                runCatching {
+                    session.perform(queueTimeout = 1.seconds) {
+                        writePacket<GetSignalStrengthRawPacket.Response>(GetSignalStrengthRawPacket(), 100)
+                    }
+                }
+            }
+            assertIs<EversenseWriteException>(queued.await().exceptionOrNull())
+            release.complete(Unit)
+            holdingSession.await()
+            runCurrent()
+            assertTrue(link.writes.isEmpty())
+            assertEquals(42, session.perform { 42 })
+        }
+    }
+
+    @Test fun startedAlarmWriteCanFinishAfterTheQueueDeadline(): Unit = sessionTest { setup ->
+        val started = currentTime
+        val readBack = setup.session.perform(queueTimeout = 1.seconds) {
+            delay(2_000)
+            "read back"
+        }
+
+        assertEquals("read back", readBack)
+        assertEquals(2_000L, currentTime - started)
     }
 
     @Test fun tasksRunOneAtATimeInTheOrderTheyCame(): Unit = sessionTest { setup ->
