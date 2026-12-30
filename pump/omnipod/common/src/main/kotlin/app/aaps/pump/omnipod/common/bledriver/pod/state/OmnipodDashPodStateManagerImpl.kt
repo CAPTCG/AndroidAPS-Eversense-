@@ -19,6 +19,7 @@ import app.aaps.pump.omnipod.common.bledriver.pod.definition.DeliveryStatus
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.PodConstants
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.PodStatus
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.SoftwareVersion
+import app.aaps.pump.omnipod.common.bledriver.pod.definition.isFault
 import app.aaps.pump.omnipod.common.bledriver.pod.response.AlarmStatusResponse
 import app.aaps.pump.omnipod.common.bledriver.pod.response.DefaultStatusResponse
 import app.aaps.pump.omnipod.common.bledriver.pod.response.SetUniqueIdResponse
@@ -215,6 +216,13 @@ class OmnipodDashPodStateManagerImpl(
 
     override val activeAlerts: EnumSet<AlertType>?
         get() = podState.activeAlerts
+
+    override var deliveryStoppedAt: Long?
+        get() = podState.deliveryStoppedAt
+        set(value) {
+            podState.deliveryStoppedAt = value
+            store()
+        }
 
     override val alarmType: AlarmType?
         get() = podState.alarmType
@@ -966,6 +974,9 @@ class OmnipodDashPodStateManagerImpl(
 
     override fun updateFromAlarmStatusResponse(response: AlarmStatusResponse) {
         logger.info(LTag.PUMPCOMM, "Received AlarmStatusResponse: $response")
+        if (!podState.alarmType.isFault()) {
+            podState.deliveryStoppedAt = response.deliveryStoppedAt(podState.lastUpdatedSystem, System.currentTimeMillis())
+        }
         
         logBasalTracking {
             updatePodState(
@@ -980,7 +991,7 @@ class OmnipodDashPodStateManagerImpl(
             )
             // A faulted pod answers every later command with this same fault response, so only latch the
             // first one: its VV byte snapshot is the one a real PDM captures, later ones drift.
-            if (podState.alarmType == null) {
+            if (!podState.alarmType.isFault()) {
                 podState.alarmType = response.alarmType
                 podState.pdmRef = response.pdmRef
             }
@@ -1080,6 +1091,7 @@ class OmnipodDashPodStateManagerImpl(
         var minutesSinceActivation: Short? = null,
         var activeAlerts: EnumSet<AlertType>? = null,
         var alarmType: AlarmType? = null,
+        var deliveryStoppedAt: Long? = null,
         var pdmRef: String? = null,
 
         var basalProgram: BasalProgram? = null,

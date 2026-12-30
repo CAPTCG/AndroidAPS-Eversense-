@@ -458,7 +458,9 @@ class DashOverviewViewModel(
 
     fun confirmDiscardPod() {
         omnipodManager.removeBond()
+        val stoppedAt = podStateManager.deliveryStoppedAt
         podStateManager.reset()
+        omnipodDashPumpPlugin.recordRemovedPodStop(stoppedAt)
     }
 
     // endregion

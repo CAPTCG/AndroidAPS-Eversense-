@@ -63,6 +63,40 @@ class PersistedO5PodStateManagerTest : TestBase() {
         ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
 
     @Test
+    fun `fault time uses pod minutes and is bounded by the previous response`() {
+        val response = AlarmStatusResponse(hexToBytes("0216020d0000000e079a181294000012c0040009000194c1"))
+        val now = 10_000_000L
+        val latestPossibleStop = now - 43 * 60_000L
+
+        assertThat(response.deliveryStoppedAt(null, now)).isEqualTo(latestPossibleStop)
+        assertThat(response.deliveryStoppedAt(now - 1_000L, now)).isEqualTo(now - 1_000L)
+        assertThat(response.deliveryStoppedAt(now + 1_000L, now)).isEqualTo(now)
+        val invalidTime = AlarmStatusResponse(hexToBytes("0216020d0000000e079a180000000012c0040009000194c1"))
+        assertThat(invalidTime.deliveryStoppedAt(null, now)).isNull()
+    }
+
+    @Test
+    fun `first fault timestamp survives restart and is used only once`() {
+        val response = AlarmStatusResponse(hexToBytes("0216020d0000000e079a181294000012c0040009000194c1"))
+        val writer = newManager()
+        writer.updateFromAlarmStatusResponse(response)
+        val stop = writer.deliveryStoppedAt
+
+        assertThat(stop).isNotNull()
+        val reader = newManager()
+        assertThat(reader.deliveryStoppedAt).isEqualTo(stop)
+        reader.updateFromAlarmStatusResponse(response)
+        assertThat(reader.deliveryStoppedAt).isEqualTo(stop)
+        reader.deliveryStoppedAt = null
+        val afterRecording = newManager()
+        afterRecording.updateFromAlarmStatusResponse(response)
+        assertThat(afterRecording.deliveryStoppedAt).isNull()
+
+        afterRecording.reset()
+        assertThat(newManager().deliveryStoppedAt).isNull()
+    }
+
+    @Test
     fun `fresh manager with no stored state returns defaults`() {
         val manager = newManager()
 

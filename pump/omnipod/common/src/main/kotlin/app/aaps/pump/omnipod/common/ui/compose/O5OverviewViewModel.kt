@@ -91,7 +91,7 @@ class O5OverviewViewModel(
     private val dateUtil: DateUtil,
     private val config: Config,
     private val ch: ConcentrationHelper,
-    pump: O5PumpPlugin
+    private val pump: O5PumpPlugin
 ) : ViewModel() {
 
     companion object {
@@ -378,7 +378,7 @@ class O5OverviewViewModel(
     }
 
     fun confirmDiscardPod() {
-        podStateManager.reset()
+        pump.discardPod()
     }
 
     // endregion

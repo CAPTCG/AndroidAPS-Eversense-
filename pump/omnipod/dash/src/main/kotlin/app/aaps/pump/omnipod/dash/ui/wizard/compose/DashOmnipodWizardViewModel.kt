@@ -1,5 +1,6 @@
 package app.aaps.pump.omnipod.dash.ui.wizard.compose
 
+import app.aaps.pump.omnipod.dash.OmnipodDashPumpPlugin
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.isFault
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
@@ -68,6 +69,7 @@ import app.aaps.pump.omnipod.common.R as CommonR
 @Inject
 class DashOmnipodWizardViewModel(
     private val omnipodManager: OmnipodDashManager,
+    private val pump: OmnipodDashPumpPlugin,
     private val podStateManager: OmnipodDashPodStateManager,
     private val preferences: Preferences,
     private val rh: ResourceHelper,
@@ -225,7 +227,9 @@ class DashOmnipodWizardViewModel(
 
     override fun discardPod() {
         omnipodManager.removeBond()
+        val stoppedAt = podStateManager.deliveryStoppedAt
         podStateManager.reset()
+        pump.recordRemovedPodStop(stoppedAt)
         notificationManager.dismiss(NotificationId.OMNIPOD_POD_FAULT)
     }
 

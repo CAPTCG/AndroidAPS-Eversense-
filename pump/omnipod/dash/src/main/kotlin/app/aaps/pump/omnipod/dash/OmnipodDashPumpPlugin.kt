@@ -207,24 +207,13 @@ class OmnipodDashPumpPlugin(
         }
     }
 
-    private fun createFakeTBRWhenNoActivePod(): Completable = rxCompletable(Dispatchers.IO) {
+    private fun createFakeTBRWhenNoActivePod(stoppedAt: Long? = podStateManager.deliveryStoppedAt): Completable = rxCompletable(Dispatchers.IO) {
         if (!podStateManager.isPodRunning) {
             val expectedState = pumpSync.expectedPumpState()
             val tbr = expectedState.temporaryBasal
-            if (tbr == null || tbr.rate != 0.0) {
+            if (tbr == null || tbr.rate != 0.0 || (stoppedAt != null && tbr.type != PumpSync.TemporaryBasalType.PUMP_SUSPEND)) {
                 aapsLogger.info(LTag.PUMP, "createFakeTBRWhenNoActivePod")
-                pumpSync.syncTemporaryBasalWithPumpId(
-                    timestamp = System.currentTimeMillis(),
-                    rate = PumpRate(0.0),
-                    duration = T.mins(PodConstants.MAX_POD_LIFETIME.toMinutes()).msecs(),
-                    isAbsolute = true,
-                    type = PumpSync.TemporaryBasalType.PUMP_SUSPEND,
-                    pumpId = System.currentTimeMillis(), // we don't use this, just make sure it's unique
-                    pumpType = PumpType.OMNIPOD_DASH,
-                    pumpSerial = Constants.PUMP_SERIAL_FOR_FAKE_TBR // switching the serialNumber here would need a
-                    // call to connectNewPump. If we do that, then we will have a TBR started by the "n/a" pump and
-                    // cancelled by "4241". This did not work ok.
-                )
+                recordNoDelivery(Constants.PUMP_SERIAL_FOR_FAKE_TBR, stoppedAt)
             }
         }
     }
@@ -396,20 +385,42 @@ class OmnipodDashPumpPlugin(
             .andThen(checkPodKaput())
     }
 
+    private suspend fun recordNoDelivery(pumpSerial: String, stoppedAt: Long? = podStateManager.deliveryStoppedAt) {
+        val start = stoppedAt ?: System.currentTimeMillis()
+        val recorded = pumpSync.syncTemporaryBasalWithPumpId(
+            timestamp = start,
+            rate = PumpRate(0.0),
+            duration = T.mins(PodConstants.MAX_POD_LIFETIME.toMinutes()).msecs(),
+            isAbsolute = true,
+            type = PumpSync.TemporaryBasalType.PUMP_SUSPEND,
+            pumpId = start,
+            pumpType = PumpType.OMNIPOD_DASH,
+            pumpSerial = pumpSerial
+        )
+        if (recorded && stoppedAt != null && podStateManager.deliveryStoppedAt == stoppedAt) podStateManager.deliveryStoppedAt = null
+    }
+
+    internal fun recordRemovedPodStop(stoppedAt: Long?) {
+        if (stoppedAt != null) {
+            pluginScope.launch {
+                try {
+                    createFakeTBRWhenNoActivePod(stoppedAt).await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    aapsLogger.warn(LTag.PUMP, "Could not record no delivery after removing Dash pod: $e")
+                }
+            }
+        }
+    }
+
     internal fun checkPodKaput(): Completable = rxCompletable(Dispatchers.IO) {
         if (podStateManager.isPodKaput) {
             val tbr = pumpSync.expectedPumpState().temporaryBasal
             if (tbr == null || tbr.rate != 0.0 || tbr.type != PumpSync.TemporaryBasalType.PUMP_SUSPEND) {
-                pumpSync.syncTemporaryBasalWithPumpId(
-                    timestamp = System.currentTimeMillis(),
-                    rate = PumpRate(0.0),
-                    duration = T.mins(PodConstants.MAX_POD_LIFETIME.toMinutes()).msecs(),
-                    isAbsolute = true,
-                    type = PumpSync.TemporaryBasalType.PUMP_SUSPEND,
-                    pumpId = System.currentTimeMillis(), // we don't use this, just make sure it's unique
-                    pumpType = PumpType.OMNIPOD_DASH,
-                    pumpSerial = serialNumber()
-                )
+                recordNoDelivery(serialNumber())
+            } else if (podStateManager.deliveryStoppedAt != null) {
+                podStateManager.deliveryStoppedAt = null
             }
             if (podStateManager.lastBolus?.deliveryComplete == false) {
                 podStateManager.markLastBolusComplete()?.run {
@@ -1253,7 +1264,9 @@ class OmnipodDashPumpPlugin(
             if (podStateManager.activeCommand != null) {
                 success = false
             } else {
+                val stoppedAt = podStateManager.deliveryStoppedAt
                 podStateManager.reset()
+                recordRemovedPodStop(stoppedAt)
                 notificationManager.dismiss(NotificationId.OMNIPOD_POD_FAULT)
             }
         }.toPumpEnactResultImpl()

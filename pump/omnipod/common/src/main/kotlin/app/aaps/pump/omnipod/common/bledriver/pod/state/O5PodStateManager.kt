@@ -12,6 +12,7 @@ import app.aaps.pump.omnipod.common.bledriver.pod.definition.DeliveryStatus
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.PodConstants
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.PodStatus
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.SoftwareVersion
+import app.aaps.pump.omnipod.common.bledriver.pod.definition.isFault
 import app.aaps.pump.omnipod.common.bledriver.pod.response.AlarmStatusResponse
 import app.aaps.pump.omnipod.common.bledriver.pod.response.DefaultStatusResponse
 import app.aaps.pump.omnipod.common.bledriver.pod.response.PodInfoActivationTimeResponse
@@ -276,6 +277,8 @@ interface O5PodStateManager {
     // deliveryStatus/pulses/etc; only these are unique to the alarm report).
 
     val alarmType: AlarmType?
+    /** Estimated wall-clock fault time, retained until the no-delivery record is written. */
+    var deliveryStoppedAt: Long?
     /** Pod-clock minutes-since-activation timestamp of when the alarm occurred (not a
      *  wall-clock time - the pod has no wall clock of its own). */
     val alarmTime: Short?
@@ -466,6 +469,7 @@ class InMemoryO5PodStateManager : O5PodStateManager {
 
     @Volatile override var alarmType: AlarmType? = null
         private set
+    @Volatile override var deliveryStoppedAt: Long? = null
     @Volatile override var alarmTime: Short? = null
         private set
     @Volatile override var occlusionAlarm: Boolean? = null
@@ -547,6 +551,9 @@ class InMemoryO5PodStateManager : O5PodStateManager {
         activeAlerts = response.activeAlerts
         minutesSinceActivation = response.minutesSinceActivation
         sequenceNumberOfLastProgrammingCommand = response.sequenceNumberOfLastProgrammingCommand
+        if (!alarmType.isFault()) {
+            deliveryStoppedAt = response.deliveryStoppedAt(lastStatusResponseReceived, System.currentTimeMillis())
+        }
         alarmType = response.alarmType
         alarmTime = response.alarmTime
         occlusionAlarm = response.occlusionAlarm
@@ -641,6 +648,7 @@ class InMemoryO5PodStateManager : O5PodStateManager {
         sequenceNumberOfLastProgrammingCommand = null
         lastStatusResponseReceived = null
         alarmType = null
+        deliveryStoppedAt = null
         alarmTime = null
         occlusionAlarm = null
         podStatusWhenAlarmOccurred = null

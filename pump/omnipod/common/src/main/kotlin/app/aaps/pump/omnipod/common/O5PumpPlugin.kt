@@ -482,7 +482,7 @@ class O5PumpPlugin @Inject constructor(
      *
      * Internal (rather than private) to allow unit testing within this module.
      */
-    internal suspend fun syncStoppedDelivery(endSuspensionRecord: Boolean = true, stoppedAt: Long = System.currentTimeMillis()) {
+    internal suspend fun syncStoppedDelivery(endSuspensionRecord: Boolean = true, stoppedAt: Long? = null) {
         val podFaulted = podStateManager.isPodKaput
         val delivering = podStateManager.activationProgress == ActivationProgress.COMPLETED &&
             !podFaulted &&
@@ -513,20 +513,28 @@ class O5PumpPlugin @Inject constructor(
         }
         if (runningTempBasal?.rate == 0.0 &&
             (!podFaulted || runningTempBasal.type == PumpSync.TemporaryBasalType.PUMP_SUSPEND)
-        ) return
+        ) {
+            if (podFaulted && podStateManager.deliveryStoppedAt != null) podStateManager.deliveryStoppedAt = null
+            return
+        }
+        val start = stoppedAt ?: podStateManager.deliveryStoppedAt.takeIf { podFaulted } ?: System.currentTimeMillis()
         aapsLogger.info(LTag.PUMP, "O5 pod is not delivering - recording a zero temporary basal")
+        val recorded = recordNoDelivery(start, serialNumber())
+        if (recorded && podFaulted && podStateManager.deliveryStoppedAt != null) podStateManager.deliveryStoppedAt = null
+    }
+
+    private suspend fun recordNoDelivery(start: Long, pumpSerial: String): Boolean =
         pumpSync.syncTemporaryBasalWithPumpId(
-            timestamp = stoppedAt,
+            timestamp = start,
             rate = PumpRate(0.0),
             duration = T.mins(PodConstants.MAX_POD_LIFETIME.toMinutes()).msecs(),
             isAbsolute = true,
             type = PumpSync.TemporaryBasalType.PUMP_SUSPEND,
             // Not read back anywhere - it only has to be unique.
-            pumpId = stoppedAt,
+            pumpId = start,
             pumpType = PumpType.OMNIPOD_5,
-            pumpSerial = serialNumber()
+            pumpSerial = pumpSerial
         )
-    }
 
     /**
      * Posts a user-facing [NotificationId.OMNIPOD_POD_FAULT] alert (with sound) plus a
@@ -1645,6 +1653,22 @@ class O5PumpPlugin @Inject constructor(
     }
 
     private fun removePod() {
+        val stoppedAt = podStateManager.deliveryStoppedAt
+        val podSerial = serialNumber()
+        if (stoppedAt != null) {
+            try {
+                runBlocking {
+                    val tbr = pumpSync.expectedPumpState().temporaryBasal
+                    if (tbr?.rate != 0.0 || tbr.type != PumpSync.TemporaryBasalType.PUMP_SUSPEND) {
+                        recordNoDelivery(stoppedAt, podSerial)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                aapsLogger.warn(LTag.PUMP, "Could not record no delivery before removing O5 pod: $e")
+            }
+        }
         // The Bluetooth address is needed to remove the bond and is cleared by reset().
         bleManager.removeBond()
         podStateManager.reset()

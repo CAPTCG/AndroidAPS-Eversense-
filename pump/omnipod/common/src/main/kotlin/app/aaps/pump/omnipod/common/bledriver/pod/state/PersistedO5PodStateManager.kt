@@ -13,6 +13,7 @@ import app.aaps.pump.omnipod.common.bledriver.pod.definition.DeliveryStatus
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.PodConstants
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.PodStatus
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.SoftwareVersion
+import app.aaps.pump.omnipod.common.bledriver.pod.definition.isFault
 import app.aaps.pump.omnipod.common.bledriver.pod.response.AlarmStatusResponse
 import app.aaps.pump.omnipod.common.bledriver.pod.response.DefaultStatusResponse
 import app.aaps.pump.omnipod.common.bledriver.pod.response.PodInfoActivationTimeResponse
@@ -267,6 +268,13 @@ class PersistedO5PodStateManager @Inject constructor(
     override val sequenceNumberOfLastProgrammingCommand: Short? get() = podState.sequenceNumberOfLastProgrammingCommand
     override val lastStatusResponseReceived: Long? get() = podState.lastStatusResponseReceived
 
+    override var deliveryStoppedAt: Long?
+        get() = podState.deliveryStoppedAt
+        set(value) {
+            podState.deliveryStoppedAt = value
+            store()
+        }
+
     override val alarmType: AlarmType? get() = podState.alarmType
     override val alarmTime: Short? get() = podState.alarmTime
     override val occlusionAlarm: Boolean? get() = podState.occlusionAlarm
@@ -419,6 +427,9 @@ class PersistedO5PodStateManager @Inject constructor(
         podState.activeAlerts = response.activeAlerts
         podState.minutesSinceActivation = response.minutesSinceActivation
         podState.sequenceNumberOfLastProgrammingCommand = response.sequenceNumberOfLastProgrammingCommand
+        if (!podState.alarmType.isFault()) {
+            podState.deliveryStoppedAt = response.deliveryStoppedAt(podState.lastStatusResponseReceived, System.currentTimeMillis())
+        }
         podState.alarmType = response.alarmType
         podState.alarmTime = response.alarmTime
         podState.occlusionAlarm = response.occlusionAlarm
@@ -566,6 +577,7 @@ class PersistedO5PodStateManager @Inject constructor(
         var sequenceNumberOfLastProgrammingCommand: Short? = null,
         var lastStatusResponseReceived: Long? = null,
         var alarmType: AlarmType? = null,
+        var deliveryStoppedAt: Long? = null,
         var alarmTime: Short? = null,
         var occlusionAlarm: Boolean? = null,
         var podStatusWhenAlarmOccurred: PodStatus? = null,

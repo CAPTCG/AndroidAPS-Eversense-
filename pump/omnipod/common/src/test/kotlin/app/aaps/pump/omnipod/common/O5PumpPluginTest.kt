@@ -113,6 +113,10 @@ class O5PumpPluginTest : TestBaseWithProfile() {
     fun setup() {
         // No programming sequence is known until a test supplies one from the pod.
         whenever(podStateManager.sequenceNumberOfLastProgrammingCommand).thenReturn(null)
+        whenever(podStateManager.deliveryStoppedAt).thenReturn(null)
+        runBlocking {
+            whenever(pumpSync.syncTemporaryBasalWithPumpId(any(), any(), any(), any(), anyOrNull(), any(), any(), any())).thenReturn(true)
+        }
         plugin = createPlugin(podStateManager)
         // TestBaseWithProfile's rh mock only stubs a handful of generic strings (ok/error/
         // mgdl/mmol) - these are the ones O5PumpPlugin itself uses for PumpEnactResult
@@ -303,6 +307,23 @@ class O5PumpPluginTest : TestBaseWithProfile() {
 
         verify(bleManager, never()).sendCommand(argThat<Command> { this is DeactivateCommand }, any())
         assertPodRemoved()
+    }
+
+    @Test
+    fun `discard preserves the fault stop time and old pod identity in history`() = runBlocking<Unit> {
+        val stoppedAt = System.currentTimeMillis() - 20 * 60_000L
+        whenever(podStateManager.podId).thenReturn(12345L)
+        whenever(podStateManager.deliveryStoppedAt).thenReturn(stoppedAt)
+        whenever(pumpSync.expectedPumpState()).thenReturn(noRunningTempBasal())
+
+        plugin.discardPod()
+
+        val ordered = org.mockito.Mockito.inOrder(pumpSync, podStateManager)
+        ordered.verify(pumpSync).syncTemporaryBasalWithPumpId(
+            eq(stoppedAt), argThat { cU == 0.0 }, any(), eq(true),
+            eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), eq(stoppedAt), eq(PumpType.OMNIPOD_5), eq("12345")
+        )
+        ordered.verify(podStateManager).reset()
     }
 
     private fun seedPodDisplay() {
@@ -2039,6 +2060,8 @@ class O5PumpPluginTest : TestBaseWithProfile() {
     @Test
     fun `a fault replaces the loop zero basal and repeated reads preserve the pump suspend record`() = runBlocking<Unit> {
         whenever(podStateManager.activationProgress).thenReturn(ActivationProgress.COMPLETED)
+        val stoppedAt = System.currentTimeMillis() - 20 * 60_000L
+        whenever(podStateManager.deliveryStoppedAt).thenReturn(stoppedAt, null)
         whenever(podStateManager.isPodKaput).thenReturn(true)
         whenever(pumpSync.expectedPumpState()).thenReturn(
             zeroTempBasalAlreadyRunning(PumpSync.TemporaryBasalType.NORMAL),
@@ -2049,8 +2072,8 @@ class O5PumpPluginTest : TestBaseWithProfile() {
         plugin.syncStoppedDelivery()
 
         verify(pumpSync).syncTemporaryBasalWithPumpId(
-            any(), argThat { cU == 0.0 }, any(), eq(true),
-            eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), any(), eq(PumpType.OMNIPOD_5), any()
+            eq(stoppedAt), argThat { cU == 0.0 }, any(), eq(true),
+            eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), eq(stoppedAt), eq(PumpType.OMNIPOD_5), any()
         )
         verify(pumpSync).syncTemporaryBasalWithPumpId(any(), any(), any(), any(), anyOrNull(), any(), any(), any())
     }

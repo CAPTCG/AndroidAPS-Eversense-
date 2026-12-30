@@ -68,6 +68,10 @@ class OmnipodDashCommandConfirmationTest {
         podStateManager = mock()
         history = mock()
         pumpSync = mock()
+        whenever(podStateManager.deliveryStoppedAt).thenReturn(null)
+        runBlocking {
+            doReturn(true).whenever(pumpSync).syncTemporaryBasalWithPumpId(any(), any(), any(), any(), anyOrNull(), any(), any(), any())
+        }
         commandQueue = mock()
         rxBus = mock()
         notificationManager = mock()
@@ -165,20 +169,21 @@ class OmnipodDashCommandConfirmationTest {
 
     @Test
     fun `a fault replaces the loop zero basal and repeated reads preserve the pump suspend record`() = runBlocking<Unit> {
+        val stoppedAt = System.currentTimeMillis() - 20 * 60_000L
+        whenever(podStateManager.deliveryStoppedAt).thenReturn(stoppedAt, stoppedAt, null)
         whenever(podStateManager.isPodKaput).thenReturn(true)
         whenever(pumpSync.expectedPumpState()).thenReturn(
             zeroTempBasal(PumpSync.TemporaryBasalType.NORMAL),
             zeroTempBasal(PumpSync.TemporaryBasalType.PUMP_SUSPEND)
         )
-        doReturn(true).whenever(pumpSync).syncTemporaryBasalWithPumpId(any(), any(), any(), any(), anyOrNull(), any(), any(), any())
 
         sut.checkPodKaput().blockingAwait()
         sut.checkPodKaput().blockingAwait()
 
         verifyBlocking(pumpSync) {
             syncTemporaryBasalWithPumpId(
-                any(), argThat { cU == 0.0 }, any(), eq(true),
-                eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), any(), eq(PumpType.OMNIPOD_DASH), any()
+                eq(stoppedAt), argThat { cU == 0.0 }, any(), eq(true),
+                eq(PumpSync.TemporaryBasalType.PUMP_SUSPEND), eq(stoppedAt), eq(PumpType.OMNIPOD_DASH), any()
             )
         }
         verifyBlocking(pumpSync) { syncTemporaryBasalWithPumpId(any(), any(), any(), any(), anyOrNull(), any(), any(), any()) }

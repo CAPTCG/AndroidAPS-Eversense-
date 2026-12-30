@@ -105,7 +105,7 @@ internal class DashOmnipodWizardViewModelTest {
         MockitoAnnotations.openMocks(this)
         Dispatchers.setMain(mainDispatcher)
         sut = DashOmnipodWizardViewModel(
-            omnipodManager, podStateManager, preferences, rh, history, commandQueue,
+            omnipodManager, mock(), podStateManager, preferences, rh, history, commandQueue,
             notificationManager, pumpSync, fabricPrivacy, insulinManager, profileFunction,
             profileRepository, persistenceLayer, pumpEnactResultProvider, logger, aapsSchedulers, rxBus
         )
