@@ -25,6 +25,7 @@ import app.aaps.pump.omnipod.common.bledriver.pod.response.AlarmStatusResponse
 import app.aaps.pump.omnipod.common.bledriver.pod.definition.PodStatus
 import app.aaps.pump.omnipod.common.bledriver.pod.response.DefaultStatusResponse
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
 import app.aaps.pump.omnipod.common.bledriver.comm.O5BleManager
 import app.aaps.pump.omnipod.common.bledriver.event.PodEvent
@@ -233,8 +234,8 @@ internal class O5OmnipodWizardViewModelTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = OmnipodWizardStep::class, names = ["INITIALIZE_POD", "INSERT_CANNULA"])
-    fun `activation fault shows its code and offers deactivation`(step: OmnipodWizardStep) {
+    @CsvSource("INITIALIZE_POD, false", "INITIALIZE_POD, true", "INSERT_CANNULA, false", "INSERT_CANNULA, true")
+    fun `activation fault or timeout shows its cause and offers deactivation`(step: OmnipodWizardStep, timedOut: Boolean) {
         val state = InMemoryO5PodStateManager().apply {
             controllerId = 123L
             podId = 12345L
@@ -246,9 +247,15 @@ internal class O5OmnipodWizardViewModelTest {
         whenever(version.lotNumber).thenReturn(1L)
         whenever(version.podSequenceNumber).thenReturn(1L)
         state.updateFromVersionResponse(version)
-        val alarm = mock<AlarmStatusResponse>()
-        whenever(alarm.alarmType).thenReturn(AlarmType.ALARM_OCCLUDED)
-        whenever(alarm.podStatus).thenReturn(PodStatus.ALARM)
+        val alarm = if (timedOut) {
+            val timeoutReply = "0216020e00000002000000000003ff021b80000000000000"
+            AlarmStatusResponse(timeoutReply.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+        } else {
+            mock<AlarmStatusResponse>().also {
+                whenever(it.alarmType).thenReturn(AlarmType.ALARM_OCCLUDED)
+                whenever(it.podStatus).thenReturn(PodStatus.ALARM)
+            }
+        }
         val profile = mock<PumpProfile>()
         whenever(profile.getBasalValues()).thenReturn(arrayOf(Profile.ProfileValue(0, 1.0)))
         runBlocking {
@@ -259,8 +266,12 @@ internal class O5OmnipodWizardViewModelTest {
                 state.updateFromAlarmStatusResponse(alarm)
                 Observable.error<PodEvent>(IllegalStateException("Technical activation failure"))
             }
-        val message = "Pod Fault: 020 ALARM_OCCLUDED"
-        whenever(rh.gs(CommonR.string.omnipod_common_pod_status_pod_fault_description, 20, "ALARM_OCCLUDED")).thenReturn(message)
+        val message = if (timedOut) "Pod activation timed out" else "Pod Fault: 020 ALARM_OCCLUDED"
+        if (timedOut) {
+            whenever(rh.gs(CommonR.string.omnipod_common_error_pod_fault_activation_time_exceeded)).thenReturn(message)
+        } else {
+            whenever(rh.gs(CommonR.string.omnipod_common_pod_status_pod_fault_description, 20, "ALARM_OCCLUDED")).thenReturn(message)
+        }
         val wizard = createViewModel(state)
 
         assertThat(runInitialization(wizard, message, step)).isEqualTo(ActionState.Error(message))

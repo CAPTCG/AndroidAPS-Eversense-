@@ -16,7 +16,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.ValueSource
+import org.junit.jupiter.params.provider.CsvSource
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -40,15 +40,18 @@ class OmnipodDashManagerImplActivationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = [false, true])
-    fun `an alarm stops activation before updating progress or sending another command`(partTwo: Boolean) {
+    @CsvSource("false, false", "false, true", "true, false", "true, true")
+    fun `an alarm stops activation before updating progress or sending another command`(partTwo: Boolean, timedOut: Boolean) {
         val progress = if (partTwo) ActivationProgress.PHASE_1_COMPLETED else ActivationProgress.NOT_STARTED
         whenever(podStateManager.activationProgress).thenReturn(progress)
         whenever(podStateManager.uniqueId).thenReturn(12345L)
         whenever(podStateManager.expiry).thenReturn(ZonedDateTime.now().plusDays(3))
         whenever(bleManager.pairNewPod()).thenReturn(Observable.empty())
         whenever(bleManager.connect(any<Long>())).thenReturn(Observable.empty())
-        val alarm = mock<AlarmStatusResponse>()
+        val alarm = if (timedOut) {
+            val timeoutReply = "0216020e00000002000000000003ff021b80000000000000"
+            AlarmStatusResponse(timeoutReply.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+        } else mock<AlarmStatusResponse>()
         whenever(bleManager.sendCommand(any(), any())).thenAnswer {
             Observable.just<PodEvent>(PodEvent.ResponseReceived(it.getArgument<Command>(0), alarm))
         }
