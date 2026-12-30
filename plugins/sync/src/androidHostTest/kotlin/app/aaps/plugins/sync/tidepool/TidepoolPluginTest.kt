@@ -103,10 +103,14 @@ class TidepoolPluginTest : TestBaseWithProfile() {
             receiverDelegate, authFlowOut, tidepoolRepository, dateUtil, persistenceLayer, mock()
         )
         runBlocking { plugin.onStart() }
-        connectivityFlow.value = ConnectivityStatus("Connected", allowed = true, connected = true)
+        try {
+            assertThat(connectivityFlow.subscriptionCount.value).isEqualTo(1)
+            connectivityFlow.value = ConnectivityStatus("Connected", allowed = true, connected = true)
 
-        verify(authFlowOut, timeout(5000)).updateConnectionStatus(eq(AuthFlowOut.ConnectionStatus.FETCHING_TOKEN), eq("Connecting"))
-        runBlocking { plugin.onStop() }
+            verify(authFlowOut, timeout(5000)).updateConnectionStatus(eq(AuthFlowOut.ConnectionStatus.FETCHING_TOKEN), eq("Connecting"))
+        } finally {
+            runBlocking { plugin.onStop() }
+        }
     }
 
     @Test

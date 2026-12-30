@@ -96,8 +96,8 @@ class TidepoolPlugin(
         super.onStart()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         receiverDelegate.connectivityStatusFlow
-            .drop(1) // skip initial value
-            .collectResilient(scope, aapsLogger, LTag.TIDEPOOL) { ev ->
+            .drop(1) // skip the initial value before onStart returns
+            .collectResilient(scope, aapsLogger, LTag.TIDEPOOL, start = CoroutineStart.UNDISPATCHED) { ev ->
                 tidepoolRepository.addLog("● CONNECTIVITY ${ev.blockingReason}")
                 tidepoolUploader.resetInstance()
                 if (isAllowed) doUpload("CONNECTIVITY")

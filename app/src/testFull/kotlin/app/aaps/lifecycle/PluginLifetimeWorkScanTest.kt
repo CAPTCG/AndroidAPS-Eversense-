@@ -278,6 +278,12 @@ class PluginLifetimeWorkScanTest {
             "readStatus(unconfirmed_command). A read. SAFE to abandon - but see handleCommandConfirmation " +
                 "below, which is the reason unconfirmed commands are being chased in the first place."
         ),
+        "OmnipodDashPumpPlugin.kt#recordRemovedPodStop" to Site(
+            1,
+            "Records no delivery from the last known fault time after the removed pod's state is cleared. " +
+                "This is a local history write and sends no pod command. Keep it in the process-lifetime scope: " +
+                "disabling the plugin must not cancel the write and lose the original stop time."
+        ),
         "OmnipodDashPumpPlugin.kt#retryAlertSettings" to Site(
             1,
             "Enqueues the bounded alert-settings retry before the status command returns. " +
