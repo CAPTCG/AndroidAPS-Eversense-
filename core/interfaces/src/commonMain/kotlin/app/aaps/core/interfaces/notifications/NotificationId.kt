@@ -232,5 +232,8 @@ enum class NotificationId(
 
     // The transmitter's firmware version, once per version. Information, not an event: the transmitter's alarms are
     // alerts (`EversenseAlertKind`).
-    EVERSENSE_FIRMWARE(INFO, CGM)
+    EVERSENSE_FIRMWARE(INFO, CGM),
+
+    // Keep existing notification IDs stable by appending new entries.
+    SETTINGS_NOT_SAVED(IMPORTANT, SYSTEM)
 }
