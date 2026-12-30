@@ -284,8 +284,9 @@ class OmnipodDashManagerImpl(
             observePairNewPod,
             observeConnectToPod,
             observeActivationPart1Commands(lowReservoirAlertTrigger)
-        ).doOnComplete(ActivationProgressUpdater(ActivationProgress.PHASE_1_COMPLETED))
-            .interceptPodEvents()
+        ).interceptPodEvents()
+            .failOnActivationAlarm()
+            .doOnComplete(ActivationProgressUpdater(ActivationProgress.PHASE_1_COMPLETED))
             .markActivationRunning()
     }
 
@@ -388,8 +389,9 @@ class OmnipodDashManagerImpl(
             observePodReadyForActivationPart2,
             observeConnectToPod,
             observeActivationPart2Commands(basalProgram, userConfiguredExpirationReminderHours, userConfiguredExpirationAlarmHours)
-        ).doOnComplete(ActivationProgressUpdater(ActivationProgress.COMPLETED))
-            .interceptPodEvents()
+        ).interceptPodEvents()
+            .failOnActivationAlarm()
+            .doOnComplete(ActivationProgressUpdater(ActivationProgress.COMPLETED))
             .markActivationRunning()
     }
 
@@ -791,6 +793,13 @@ class OmnipodDashManagerImpl(
         return this.doOnNext(PodEventInterceptor())
             .doOnError(ErrorInterceptor())
             .subscribeOn(aapsSchedulers.io)
+    }
+
+    // The interceptor stores the alarm first. Throwing here disposes the active step before it can complete.
+    private fun Observable<PodEvent>.failOnActivationAlarm(): Observable<PodEvent> = doOnNext { event ->
+        if (event is PodEvent.ResponseReceived && event.response is AlarmStatusResponse) {
+            error("The pod stopped the activation: ${podStateManager.podStatus}, ${podStateManager.alarmType}")
+        }
     }
 
     // Placed after subscribeOn, so the flag is set on the subscribing thread before any BLE work starts.
