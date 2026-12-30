@@ -558,7 +558,8 @@ class IobCobCalculatorPlugin(
      */
     private suspend fun range(): Long = ((profileFunction.getProfile()?.iCfg?.dia ?: Constants.DEFAULT_DIA) * 60 * 60 * 1000).toLong()
 
-    override suspend fun calculateIobFromBolus(): IobTotal = calculateIobFromBolusToTime(dateUtil.now())
+    override suspend fun calculateIobFromBolus(): IobTotal =
+        calculateIobFromBolusToTime(dateUtil.now(), includeFreshInhaledBolus = true)
 
     /**
      * Calculate IobTotal from boluses and extended to provided timestamp.
@@ -569,7 +570,7 @@ class IobCobCalculatorPlugin(
      * @param toTime timestamp in milliseconds
      * @return calculated iob
      */
-    private suspend fun calculateIobFromBolusToTime(toTime: Long): IobTotal {
+    private suspend fun calculateIobFromBolusToTime(toTime: Long, includeFreshInhaledBolus: Boolean = false): IobTotal {
         val total = IobTotal(toTime)
         val divisor = preferences.get(DoubleKey.ApsAmaBolusSnoozeDivisor)
         devAssert(divisor > 0)
@@ -577,7 +578,9 @@ class IobCobCalculatorPlugin(
         val boluses = persistenceLayer.getBolusesFromTime(toTime - range(), true)
 
         boluses.forEach { t ->
-            if (t.isValid && t.timestamp < toTime) {
+            // The immediate calculator handoff can read a saved inhaled dose in the same millisecond.
+            val freshInhaledBolus = includeFreshInhaledBolus && t.iCfg.isInhaled && t.timestamp == toTime
+            if (t.isValid && (t.timestamp < toTime || freshInhaledBolus)) {
                 val tIOB = t.iobCalc(toTime)
                 total.iob += tIOB.iobContrib
                 total.activity += tIOB.activityContrib

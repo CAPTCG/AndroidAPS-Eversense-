@@ -1,5 +1,14 @@
 package app.aaps.plugins.main.iob.iobCobCalculator
 
+import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.ICfg
+import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.insulin.InsulinManager
+import app.aaps.core.interfaces.utils.HardLimits
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
+import org.mockito.kotlin.anyOrNull
 import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.db.ProcessedTbrEbData
@@ -67,6 +76,34 @@ class IobCobCalculatorPluginCacheTest {
             persistenceLayer, mock<OverviewData>(), mock<CalculationWorkflow>(), mock<DecimalFormatter>(), mock<ProcessedTbrEbData>(),
             mock<CalculationSignalsEmitter>(), mock<NotificationManager>()
         ) { mock<OverviewDataCache>() }
+    }
+
+    @ParameterizedTest
+    @EnumSource(AfrezzaDoseLogger.Curve::class)
+    fun `bolus calculator reads the freshly logged Afrezza once`(curve: AfrezzaDoseLogger.Curve) = runBlocking {
+        val insulinManager = mock<InsulinManager>()
+        val limits = mock<HardLimits>()
+        whenever(insulinManager.insulins).thenReturn(arrayListOf(ICfg("Afrezza", 14_400_000L, 3_300_000L, isInhaled = true)))
+        whenever(limits.diaInhaledRange()).thenReturn(3.0..5.0)
+        whenever(limits.peakInhaledRange()).thenReturn(30..75)
+        val saved = mutableListOf<BS>()
+        whenever(persistenceLayer.insertOrUpdateBolus(any(), any(), any(), anyOrNull())).thenAnswer {
+            val bolus = it.getArgument<BS>(0)
+            saved += bolus
+            PersistenceLayer.TransactionResult<BS>().apply { inserted.add(bolus) }
+        }
+        whenever(persistenceLayer.getBolusesFromTime(any(), any())).thenAnswer { saved.toList() }
+        val logger = AfrezzaDoseLogger(mock<Config>(), insulinManager, limits, persistenceLayer, dateUtil, preferences)
+
+        assertThat(logger.record(8, curve)).isTrue()
+        assertThat(saved.single().timestamp).isEqualTo(now)
+        assertThat(sut.calculateIobFromBolus().iob).isWithin(0.001).of(4.0)
+
+        whenever(dateUtil.now()).thenReturn(now - 1)
+        assertThat(sut.calculateIobFromBolus().iob).isEqualTo(0.0)
+
+        whenever(dateUtil.now()).thenReturn(now + 1)
+        assertThat(sut.calculateIobFromBolus().iob).isWithin(0.001).of(4.0)
     }
 
     private fun calculateAt(time: Long) = runBlocking { sut.calculateFromTreatmentsAndTemps(time, profile) }
