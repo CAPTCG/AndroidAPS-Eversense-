@@ -1,5 +1,7 @@
 package app.aaps.plugins.sync.nsclientV3.workers
 
+import app.aaps.plugins.sync.nsclientV3.clientcontrol.ClientTokenNotice
+import app.aaps.plugins.sync.nsclientV3.clientcontrol.isTokenRefused
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.nsclient.NSClientRepository
@@ -19,7 +21,8 @@ class LoadStatusRunner(
     private val aapsLogger: AAPSLogger,
 
     private val nsClientV3Plugin: NSClientV3Plugin,
-    private val nsClientRepository: NSClientRepository
+    private val nsClientRepository: NSClientRepository,
+    private val clientTokenNotice: ClientTokenNotice
 ) {
 
     suspend fun run(): WorkOutcome {
@@ -27,8 +30,10 @@ class LoadStatusRunner(
 
         try {
             val status = nsAndroidClient.getStatus()
+            clientTokenNotice.accepted(mayWrite = status.apiPermissions.mayWriteSettings())
             aapsLogger.debug(LTag.NSCLIENT, "STATUS: $status")
         } catch (error: Exception) {
+            if (error.isTokenRefused()) clientTokenNotice.refused()
             aapsLogger.error("Error: ", error)
             nsClientRepository.addLog("◄ ERROR", error.message)
             nsClientV3Plugin.lastOperationError = error.message

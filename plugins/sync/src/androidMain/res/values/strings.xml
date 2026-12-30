@@ -83,6 +83,7 @@
     <string name="pair_with_master_error_expired">This pairing has expired. Generate a new PIN on the master.</string>
     <string name="pair_with_master_error_network">Cannot reach Nightscout. Check the connection and try again.</string>
     <string name="pair_with_master_error_secret_store">The pairing secret could not be stored, so pairing was cancelled. Nothing was changed. Try again, and if it keeps failing, restart the app.</string>
+    <string name="pair_with_master_error_token">Nightscout does not accept the token of this phone, or it may only read. A PIN cannot repair this. On the master, add this phone with a QR code and scan it here, or enter a working token in the NSClient settings.</string>
     <string name="pair_with_master_retry">Try again</string>
     <string name="pair_with_master_already_paired_title">Already paired</string>
     <string name="pair_with_master_already_paired_master">Currently paired with master %1$s. Unpair first to enter a new PIN.</string>
@@ -337,4 +338,6 @@
     <string name="permission_sms_title">SMS</string>
     <string name="permission_sms_description">Application needs SMS permission for remote control via text messages</string>
 
+    <!-- On a client: its Nightscout token was deleted, or it may not write -->
+    <string name="clientcontrol_token_notification">Nightscout does not accept the token of this phone, or it may only read. On the master, add this phone again with a QR code. Here, open Manage sheet → Pair with master, unpair if the phone is still paired, and scan the code. Or enter a working token in the NSClient settings.</string>
 </resources>

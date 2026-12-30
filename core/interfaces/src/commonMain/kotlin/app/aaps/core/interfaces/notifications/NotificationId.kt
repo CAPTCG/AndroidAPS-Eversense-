@@ -235,5 +235,6 @@ enum class NotificationId(
     EVERSENSE_FIRMWARE(INFO, CGM),
 
     // Keep existing notification IDs stable by appending new entries.
-    SETTINGS_NOT_SAVED(IMPORTANT, SYSTEM)
+    SETTINGS_NOT_SAVED(IMPORTANT, SYSTEM),
+    NSCLIENT_NO_WRITE_PERMISSION(IMPORTANT, SYNC)
 }

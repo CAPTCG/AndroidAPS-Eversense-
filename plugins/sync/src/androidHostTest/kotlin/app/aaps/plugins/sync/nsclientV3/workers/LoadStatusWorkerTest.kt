@@ -1,5 +1,8 @@
 package app.aaps.plugins.sync.nsclientV3.workers
 
+import app.aaps.plugins.sync.nsclientV3.clientcontrol.ClientTokenNotice
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import android.content.Context
 import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequest
@@ -15,6 +18,7 @@ import app.aaps.core.interfaces.nsclient.StoreDataForDb
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
 import app.aaps.core.interfaces.source.NSClientSource
 import app.aaps.core.interfaces.ui.UiInteraction
+import app.aaps.core.nssdk.exceptions.InvalidAccessTokenException
 import app.aaps.core.nssdk.interfaces.NSAndroidClient
 import app.aaps.core.nssdk.localmodel.ApiPermission
 import app.aaps.core.nssdk.localmodel.ApiPermissions
@@ -62,11 +66,13 @@ internal class LoadStatusWorkerTest : TestBaseWithProfile() {
     private lateinit var receiverDelegate: ReceiverDelegate
     private lateinit var sut: LoadStatusWorker
 
+    private val clientTokenNotice = mock<ClientTokenNotice>()
+
     private fun buildSut(): LoadStatusWorker =
         TestListenableWorkerBuilder<LoadStatusWorker>(context)
             .setWorkerFactory(object : WorkerFactory() {
                 override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters) =
-                    LoadStatusWorker(appContext, workerParameters, aapsLogger, fabricPrivacy, LoadStatusRunner(aapsLogger, nsClientV3Plugin, nsClientMvvmRepository))
+                    LoadStatusWorker(appContext, workerParameters, aapsLogger, fabricPrivacy, LoadStatusRunner(aapsLogger, nsClientV3Plugin, nsClientMvvmRepository, clientTokenNotice))
             })
             .build()
 
@@ -225,4 +231,57 @@ internal class LoadStatusWorkerTest : TestBaseWithProfile() {
 
         assertIs<ListenableWorker.Result.Success>(result)
     }
+
+    /** A client whose token Nightscout does not accept gets nothing any more: the user must see it, not only the log. */
+    @Test
+    fun `a client tells the user that Nightscout does not accept its token`() = runTest(timeout = 30.seconds) {
+        nsClientV3Plugin.nsAndroidClient = nsAndroidClient
+        sut = buildSut()
+        whenever(nsAndroidClient.getStatus()).thenAnswer { throw InvalidAccessTokenException("Invalid access token") }
+
+        sut.doWorkAndLog()
+
+        verify(clientTokenNotice).refused()
+    }
+
+    /** No answer from Nightscout says nothing about the token. */
+    @Test
+    fun `a network error says nothing about the token`() = runTest(timeout = 30.seconds) {
+        nsClientV3Plugin.nsAndroidClient = nsAndroidClient
+        sut = buildSut()
+        whenever(nsAndroidClient.getStatus()).thenThrow(RuntimeException("Network error"))
+
+        sut.doWorkAndLog()
+
+        verifyNoInteractions(clientTokenNotice)
+    }
+
+    @Test
+    fun `the status says whether the token may write to settings`() = runTest(timeout = 30.seconds) {
+        nsClientV3Plugin.nsAndroidClient = nsAndroidClient
+        sut = buildSut()
+        val status = Status(
+            version = "15.0.9",
+            apiVersion = "1.0",
+            srvDate = now,
+            storage = Storage(storage = "storage", version = "1.0"),
+            apiPermissions = ApiPermissions(
+                deviceStatus = ApiPermission(create = true, read = true, update = true, delete = true),
+                entries = ApiPermission(create = true, read = true, update = true, delete = true),
+                food = ApiPermission(create = true, read = true, update = true, delete = true),
+                profile = ApiPermission(create = true, read = true, update = true, delete = true),
+                settings = ApiPermission(create = true, read = true, update = true, delete = true),
+                treatments = ApiPermission(create = true, read = true, update = true, delete = true)
+            )
+        )
+        val readOnly = ApiPermission(create = false, read = true, update = false, delete = false)
+        whenever(nsAndroidClient.getStatus()).thenReturn(status, status.copy(apiPermissions = status.apiPermissions.copy(settings = readOnly)))
+
+        sut.doWorkAndLog()
+        verify(clientTokenNotice).accepted(mayWrite = true)
+
+        buildSut().doWorkAndLog()
+        verify(clientTokenNotice).accepted(mayWrite = false)
+    }
+
 }
