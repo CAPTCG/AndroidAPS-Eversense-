@@ -77,6 +77,7 @@ active_pump_serial_number|StringNonKey|false
 active_pump_type|StringNonKey|false
 active_scene|StringNonKey|false
 actual_basal_profile|MedtrumStringNonKey|true
+afrezza_use_saved_curve|BooleanNonKey|true
 age|StringKey|true
 alarm_over_other_apps|UiIntentKey|false
 alarm_setting|MedtrumStringKey|true
@@ -208,6 +209,7 @@ eversense_cloud_upload_enabled|EversenseBooleanKey|true
 eversense_device_state_json|EversenseRuntimeKey|false
 eversense_force_cloud_upload|EversenseUploadNow|false
 eversense_last_calibration_submitted_at|LongNonKey|false
+eversense_place_transmitter|EversensePlacementAction|false
 export_all_cloud_enabled|BooleanNonKey|true
 export_csv_cloud_enabled|BooleanNonKey|true
 export_csv_local_enabled|BooleanNonKey|true
