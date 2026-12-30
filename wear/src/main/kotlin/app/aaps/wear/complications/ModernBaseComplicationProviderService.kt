@@ -268,14 +268,17 @@ abstract class ModernBaseComplicationProviderService : ComplicationDataSourceSer
      * @param timeStamp Epoch millis the count-up is measured from (typically the BG reading time)
      * @param text Text containing the `^1` placeholder, e.g. `"^1 +0.1"` or `"120↗ ^1 +2.5"`
      */
-    fun buildCountUpText(timeStamp: Long, text: String): TimeDifferenceComplicationText =
-        // SHORT_SINGLE_UNIT rounds to nearest; adding 30_000ms makes it round down instead,
-        // matching CWF, AAPS overview, and BgGraphActivity
+    fun buildCountUpText(timeStamp: Long, text: String, displayAsNow: Boolean = true): TimeDifferenceComplicationText =
+        // SHORT_SINGLE_UNIT rounds up to the next whole minute (`TimeDifferenceText.roundUpToUnit`). For the Overview face, a count that
+        // starts one minute later is therefore the age in whole minutes, rounded down, as CWF, the AAPS overview
+        // and BgGraphActivity show it. With 30 s the count was half a minute ahead of them: "3m" at 2 min 30 s.
+        // Rounded down, a 5 minute sensor reads "6m" only when its next reading is a full minute late.
         TimeDifferenceComplicationText.Builder(
             style = TimeDifferenceStyle.SHORT_SINGLE_UNIT,
-            countUpTimeReference = CountUpTimeReference(Instant.ofEpochMilli(timeStamp + 30_000L))
+            countUpTimeReference = CountUpTimeReference(Instant.ofEpochMilli(timeStamp + if (displayAsNow) 30_000L else 60_000L))
         )
             .setMinimumTimeUnit(TimeUnit.MINUTES)
+            .apply { if (!displayAsNow) setDisplayAsNow(false) }
             .setText(text)
             .build()
 

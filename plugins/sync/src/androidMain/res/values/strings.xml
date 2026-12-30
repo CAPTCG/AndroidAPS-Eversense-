@@ -341,4 +341,6 @@
 
     <!-- On a client: its Nightscout token was deleted, or it may not write -->
     <string name="clientcontrol_token_notification">Nightscout does not accept the token of this phone, or it may only read. On the master, add this phone again with a QR code. Here, open Manage sheet → Pair with master, unpair if the phone is still paired, and scan the code. Or enter a working token in the NSClient settings.</string>
+    <string name="wear_pushed_watchface_overview_summary" comment="One line under the Overview watchface card">Simple and easy to read, like the AAPS overview: the BG circle, IOB, COB and what the loop does with insulin.</string>
+    <string name="wear_custom_watchface_not_shown_on" comment="Dialog after a custom watchface zip was sent while a built-in watchface is selected. %1$s=name of the watchface shown now, %2$s=name of the sent custom watchface. Example: The watch shows the Complications watchface. Select Custom watchface to see MyFace on the watch.">The watch shows the %1$s. Select Custom watchface to see %2$s on the watch.</string>
 </resources>

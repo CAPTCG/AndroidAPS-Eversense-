@@ -212,13 +212,14 @@ internal fun WearMainContent(
     // The face the wearer tapped, waiting for their confirmation; null while no dialog is open.
     // Confirmed first because the watch replaces its installed face at once.
     var pendingWatchface by remember { mutableStateOf<String?>(null) }
+    val selectedWatchface = uiState.selectedWatchface
     pendingWatchface?.let { face ->
-        val current = if (uiState.customWatchfaceSelected) PushedWatchfaceId.CWF else PushedWatchfaceId.WFS
+        val current = selectedWatchface
         // Leaving the complications face loses what was edited on it in the watch face editor:
         // the runtime drops a face's user configuration when a face of another package name takes
         // the slot. Leaving the custom face loses nothing worth a warning, so only one way says so.
         val message =
-            if (current == PushedWatchfaceId.WFS) SyncStrings.wear_pushed_watchface_confirm_message_from_complications
+            if (current != PushedWatchfaceId.CWF) SyncStrings.wear_pushed_watchface_confirm_message_from_complications
             else SyncStrings.wear_pushed_watchface_confirm_message
         OkCancelDialog(
             title = stringResource(SyncStrings.wear_pushed_watchface_confirm_title),
@@ -236,7 +237,7 @@ internal fun WearMainContent(
     uiState.customWatchfaceNotShown?.let { name ->
         OkDialog(
             title = pushedWatchfaceLabel(PushedWatchfaceId.CWF),
-            message = stringResource(SyncStrings.wear_custom_watchface_not_shown, name),
+            message = stringResource(SyncStrings.wear_custom_watchface_not_shown_on, pushedWatchfaceLabel(selectedWatchface), name),
             onDismiss = onDismissCustomWatchfaceNotShown
         )
     }
@@ -297,10 +298,10 @@ internal fun WearMainContent(
                     // While the watch still holds the other face - the seconds an install takes,
                     // or longer after a reinstall until the preferences reach it - the chosen row
                     // says so, quietly: it is progress, not a fault.
-                    val selectedId = if (uiState.customWatchfaceSelected) PushedWatchfaceId.CWF else PushedWatchfaceId.WFS
+                    val selectedId = selectedWatchface
                     val installing = uiState.installedWatchface != null && uiState.installedWatchface != selectedId
                     Column(modifier = Modifier.selectableGroup()) {
-                        listOf(PushedWatchfaceId.CWF, PushedWatchfaceId.WFS).forEach { face ->
+                        PushedWatchfaceId.ALL.forEach { face ->
                             val selected = face == selectedId
                             WatchfaceChoiceRow(
                                 label = pushedWatchfaceLabel(face),
@@ -316,8 +317,8 @@ internal fun WearMainContent(
                     if (!uiState.customWatchfaceSelected) {
                         Spacer(modifier = Modifier.height(AapsSpacing.small))
                         Image(
-                            painter = painterResource(R.drawable.wfs_watchface_preview),
-                            contentDescription = pushedWatchfaceLabel(PushedWatchfaceId.WFS),
+                            painter = painterResource(if (selectedWatchface == PushedWatchfaceId.OVERVIEW) R.drawable.overview_watchface_preview else R.drawable.wfs_watchface_preview),
+                            contentDescription = pushedWatchfaceLabel(selectedWatchface),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = AapsSpacing.extraLarge),
@@ -383,7 +384,11 @@ internal fun WearMainContent(
 /** The label of an embedded face, from the same strings the key's list entries use */
 @Composable
 private fun pushedWatchfaceLabel(face: String): String =
-    stringResource(if (face == PushedWatchfaceId.CWF) KeysStrings.wear_pushed_watchface_cwf else KeysStrings.wear_pushed_watchface_wfs)
+    stringResource(when (face) {
+        PushedWatchfaceId.CWF -> KeysStrings.wear_pushed_watchface_cwf
+        PushedWatchfaceId.OVERVIEW -> KeysStrings.wear_pushed_watchface_overview
+        else -> KeysStrings.wear_pushed_watchface_wfs
+    })
 
 /** One radio row; [hint] is a quiet note after the label, for a state that will pass by itself */
 @Composable

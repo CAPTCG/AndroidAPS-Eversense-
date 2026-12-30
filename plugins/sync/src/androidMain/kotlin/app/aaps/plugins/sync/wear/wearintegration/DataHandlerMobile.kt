@@ -1767,6 +1767,8 @@ class DataHandlerMobile(
         // The "time to eat" timer, on a client the copy of the master's
         val eatReminderState = eatReminder.state.value
 
+        val now = dateUtil.now()
+        val insulinNow = if (config.appInitialized && profile != null) insulinNowProvider.insulinNow(overviewDataCache.tbrFlow.value, now) else null
         sendToWear(
             EventData.Status(
                 dataset = 0,
@@ -1785,6 +1787,7 @@ class DataHandlerMobile(
                 tempTarget = tempTarget,
                 tempTargetLevel = tempTargetLevel,
                 tempTargetDuration = tempTargetDuration,
+                tempTargetTotalDuration = activeTempTarget?.duration ?: -1L,
                 tempTargetFromScene = activeTempTarget?.id?.let { it == activeSceneSync.getActiveState()?.scopedRecords?.ttId } == true,
                 reservoirString = reservoirString,
                 reservoir = reservoir,
@@ -1794,9 +1797,13 @@ class DataHandlerMobile(
                 modeFromScene = runningModeRecord.id == activeSceneSync.getActiveState()?.scopedRecords?.rmId,
                 eatReminderStartedAt = eatReminderState?.startedAt,
                 eatReminderEndsAt = eatReminderState?.endsAt,
-                insulinNowText = if (config.appInitialized && profile != null) {
-                    insulinNowProvider.insulinNow(overviewDataCache.tbrFlow.value, dateUtil.now()).displayText
-                } else ""
+                insulinNowText = insulinNow?.displayText.orEmpty(),
+                insulinDirection = insulinNow?.direction ?: app.aaps.core.interfaces.overview.InsulinDirection.NONE,
+                insulinRateText = insulinNow?.rateText.orEmpty(),
+                insulinSmbText = insulinNow?.smbText.orEmpty(),
+                smbState = if (insulinNow != null) insulinNowProvider.smbState(preferences.get(app.aaps.core.keys.BooleanKey.ApsUseSmb), now)
+                    else app.aaps.core.interfaces.overview.SmbState.OFF,
+                reservoirRangeMax = if (pump.pumpDescription.isPatchPump) maxReading else -1.0
             )
         )
     }

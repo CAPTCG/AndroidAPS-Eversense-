@@ -13,4 +13,6 @@ object PushedWatchfaceId {
 
     /** The face that shows the wearer's own Custom watchface zip as a picture */
     const val CWF = "cwf"
+    const val OVERVIEW = "overview"
+    val ALL = listOf(CWF, WFS, OVERVIEW)
 }

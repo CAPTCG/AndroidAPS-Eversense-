@@ -54,6 +54,8 @@ data class InsulinNow(
  */
 interface InsulinNowProvider {
 
+    fun smbState(switchedOn: Boolean, now: Long): SmbState
+
     /**
      * The last loop run counts only in closed loop and low glucose suspend. In the other modes nobody gives the insulin
      * of its result, so the temp basal alone tells.
@@ -63,3 +65,6 @@ interface InsulinNowProvider {
      */
     suspend fun insulinNow(tbr: TbrDisplayData?, now: Long): InsulinNow
 }
+
+@Serializable
+enum class SmbState { OFF, ON, BLOCKED }

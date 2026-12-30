@@ -1,5 +1,7 @@
 package app.aaps.implementation.overview
 
+import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.interfaces.overview.SmbState
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.InterfacesStrings
@@ -29,6 +31,7 @@ class InsulinNowProviderImpl(
     private val loop: Loop,
     private val processedDeviceStatusData: ProcessedDeviceStatusData,
     private val persistenceLayer: PersistenceLayer,
+    private val activePlugin: ActivePlugin,
     private val rh: TextResolver
 ) : InsulinNowProvider {
 
@@ -48,6 +51,18 @@ class InsulinNowProviderImpl(
             rateText = rh.gs(CoreUiStrings.formatPercent, tbrPercent.toDouble()),
             smbText = smb?.let { rh.gs(InterfacesStrings.format_insulin_units, it.amount) } ?: ""
         )
+    }
+
+    override fun smbState(switchedOn: Boolean, now: Long): SmbState {
+        if (!switchedOn) return SmbState.OFF
+        val result = lastLoopRun(now)?.result
+        val algorithm = if (config.APS) activePlugin.activeAPS?.algorithm else result?.algorithm
+        if (algorithm == app.aaps.core.interfaces.aps.APSResult.Algorithm.AMA) return SmbState.OFF
+        return when {
+            config.APS -> if (result?.smbAllowed == true) SmbState.ON else SmbState.BLOCKED
+            config.AAPSCLIENT -> if (result != null && result.smbAllowed != false) SmbState.ON else SmbState.BLOCKED
+            else -> SmbState.OFF
+        }
     }
 
     private fun lastLoopRun(now: Long): LoopRunInfo? {

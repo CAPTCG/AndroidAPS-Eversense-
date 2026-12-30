@@ -1,6 +1,7 @@
 package app.aaps.wear.complications
 
 import androidx.wear.watchface.complications.data.ComplicationType
+import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import app.aaps.wear.AAPSLoggerTest
 import com.google.common.truth.Truth.assertThat
@@ -26,7 +27,13 @@ internal class TargetComplicationTest {
 
     @Test
     fun `an unsupported complication type yields null`() {
-        assertThat(sut().getPreviewData(ComplicationType.RANGED_VALUE)).isNull()
+        assertThat(sut().getPreviewData(ComplicationType.LONG_TEXT)).isNull()
+    }
+
+    @Test
+    fun `ranged preview shows the share of the temp target remaining`() {
+        val data = sut().getPreviewData(ComplicationType.RANGED_VALUE) as RangedValueComplicationData
+        assertThat(data.value).isEqualTo(0.75f)
     }
 
     @Test

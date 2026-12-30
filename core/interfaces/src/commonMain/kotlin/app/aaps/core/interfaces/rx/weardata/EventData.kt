@@ -1,5 +1,7 @@
 package app.aaps.core.interfaces.rx.weardata
 
+import app.aaps.core.interfaces.overview.SmbState
+import app.aaps.core.interfaces.overview.InsulinDirection
 import app.aaps.core.interfaces.alerts.EatReminderAction
 import app.aaps.core.data.model.CarbsType
 import app.aaps.core.interfaces.rx.events.Event
@@ -481,7 +483,13 @@ sealed class EventData : Event() {
         val eatReminderStartedAt: Long? = null,
         val eatReminderEndsAt: Long? = null,
         val insulinNowText: String = "",
-        val tempTargetFromScene: Boolean = false
+        val tempTargetFromScene: Boolean = false,
+        val insulinDirection: InsulinDirection = InsulinDirection.NONE,
+        val insulinRateText: String = "",
+        val insulinSmbText: String = "",
+        val smbState: SmbState = SmbState.OFF,
+        val reservoirRangeMax: Double = -1.0,
+        val tempTargetTotalDuration: Long = -1L
     ) : EventData(), EventDataSet
 
     @Serializable

@@ -38,7 +38,7 @@ class InsulinNowProviderImplTest {
     private val persistenceLayer: PersistenceLayer = mock()
     private val rh: TextResolver = mock()
 
-    private val sut = InsulinNowProviderImpl(config, loop, processedDeviceStatusData, persistenceLayer, rh)
+    private val sut = InsulinNowProviderImpl(config, loop, processedDeviceStatusData, persistenceLayer, mock(), rh)
 
     @BeforeEach
     fun setup() {
