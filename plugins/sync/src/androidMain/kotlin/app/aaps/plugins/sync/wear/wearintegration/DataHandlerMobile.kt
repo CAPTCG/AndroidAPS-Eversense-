@@ -1,5 +1,7 @@
 package app.aaps.plugins.sync.wear.wearintegration
 
+import app.aaps.core.interfaces.overview.graph.OverviewDataCache
+import app.aaps.core.interfaces.overview.InsulinNowProvider
 import android.app.NotificationManager
 import android.content.Context
 import app.aaps.core.objects.insulin.AfrezzaDoseLogger
@@ -186,6 +188,8 @@ class DataHandlerMobile(
 
     private val pendingAfrezza = AtomicReference<PendingAfrezza>()
 
+    @Inject lateinit var insulinNowProvider: InsulinNowProvider
+    @Inject lateinit var overviewDataCache: OverviewDataCache
     @Inject lateinit var afrezzaDoseLogger: AfrezzaDoseLogger
     @Inject lateinit var automation: Automation
     @Inject lateinit var scenes: SceneAutomationApi
@@ -1734,7 +1738,10 @@ class DataHandlerMobile(
                 modeEndTime = runningModeRecord.endTimeForWatch(),
                 modeFromScene = runningModeRecord.id == activeSceneSync.getActiveState()?.scopedRecords?.rmId,
                 eatReminderStartedAt = eatReminderState?.startedAt,
-                eatReminderEndsAt = eatReminderState?.endsAt
+                eatReminderEndsAt = eatReminderState?.endsAt,
+                insulinNowText = if (config.appInitialized && profile != null) {
+                    insulinNowProvider.insulinNow(overviewDataCache.tbrFlow.value, dateUtil.now()).displayText
+                } else ""
             )
         )
     }

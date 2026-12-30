@@ -1,5 +1,7 @@
 package app.aaps.ui.compose.main
 
+import app.aaps.core.interfaces.overview.InsulinNowProvider
+import app.aaps.core.interfaces.overview.InsulinNow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import app.aaps.core.data.model.ActiveSceneState
@@ -79,6 +81,7 @@ import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -171,7 +174,9 @@ internal class MainViewModelTest {
         automation, persistenceLayer, aapsLogger, quickLaunchResolver, wizardExecutor,
         batchExecutor, uel, loop, protectionCheck, sceneActions, sceneChainTargetResolver,
         sceneStore, activeSceneManager, rxBus, nsClient, visibilityContext,
-        CoroutineScope(UnconfinedTestDispatcher()), eatReminder, clientControlDispatcher, activePlugin, processedDeviceStatusData
+        CoroutineScope(UnconfinedTestDispatcher()), eatReminder, clientControlDispatcher, activePlugin, processedDeviceStatusData, mock<InsulinNowProvider> {
+            onBlocking { insulinNow(org.mockito.kotlin.anyOrNull(), any()) } doReturn InsulinNow()
+        }
     )
 
     private val smbNow = 1_000_000L

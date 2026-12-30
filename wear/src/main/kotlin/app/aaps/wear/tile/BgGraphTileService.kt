@@ -235,7 +235,9 @@ class BgGraphTileService : TileService() {
         val hasTT = statusData.tempTargetDuration >= 0
         val targetText = if (hasTT) "${statusData.tempTarget} (${formatTtDuration(statusData.tempTargetDuration, hourUnit)})"
                          else statusData.tempTarget
-        val basalText = displayFormat.basalRateSymbol().trimEnd() + statusData.currentBasal.replaceFirst(" ", "")
+        val basalText = statusData.insulinNowText.ifEmpty {
+            displayFormat.basalRateSymbol().trimEnd() + statusData.currentBasal.replaceFirst(" ", "")
+        }
 
         val bgSizePx = 34 * density
         val smSizePx = 12 * density

@@ -1,5 +1,6 @@
 package app.aaps.ui.compose.main
 
+import app.aaps.core.interfaces.overview.InsulinNowProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
@@ -147,7 +148,8 @@ class MainViewModel(
     private val eatReminder: EatReminder,
     private val clientControlDispatcher: ClientControlActionDispatcher,
     private val activePlugin: ActivePlugin,
-    private val processedDeviceStatusData: ProcessedDeviceStatusData
+    private val processedDeviceStatusData: ProcessedDeviceStatusData,
+    private val insulinNowProvider: InsulinNowProvider
 ) : ViewModel() {
 
     // Event-driven state (drawer, dialogs, simple-mode preference). Imperative .update{} calls
@@ -332,7 +334,7 @@ class MainViewModel(
         val tbrProgress = if (tbrRunning && tbrData.duration > 0) {
             ((now - tbrData.timestamp).toFloat() / tbrData.duration.toFloat()).coerceIn(0f, 1f)
         } else 0f
-        val tbrText = if (tbrRunning) tbrData.percent?.let { rh.gs(CoreUiStrings.formatPercent, it.toDouble()) } ?: "" else ""
+        val tbrText = insulinNowProvider.insulinNow(tbrData, now).displayText
 
         // TT progress and display text
         val ttProgress = if (ttIsFinite && !ttExpired) {

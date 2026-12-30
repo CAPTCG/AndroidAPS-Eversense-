@@ -167,7 +167,9 @@ private fun BgGraphScreen(repository: ComplicationDataRepository, displayFormat:
                     statusData.tempTarget
                 }
                 val insulinUnit = stringResource(R.string.insulin_unit_short)
-                val basalText = displayFormat.basalRateSymbol().trimEnd() + statusData.currentBasal.replaceFirst(" ", "")
+                val basalText = statusData.insulinNowText.ifEmpty {
+                    displayFormat.basalRateSymbol().trimEnd() + statusData.currentBasal.replaceFirst(" ", "")
+                }
                 val combinedLen = "${statusData.iobSum}$insulinUnit".length +
                     statusData.cob.length +
                     basalText.length +
