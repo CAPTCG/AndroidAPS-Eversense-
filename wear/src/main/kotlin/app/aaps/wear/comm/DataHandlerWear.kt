@@ -263,7 +263,7 @@ class DataHandlerWear(
         }
         onEvent<EventData.BolusProgress> { handleBolusProgress(it) }
         onEvent<EventData.Status>(detail = { " dataset=${it.dataset} iob=${it.iobSum} cob=${it.cob}" }) {
-            // The temp target tile shows its Cancel button only while a temp target runs. Only the
+            // The Cancel button of the temp target tile can be used only while a temp target runs. Only the
             // own dataset counts; the tile cannot cancel a temp target on an external instance.
             if (it.dataset == 0) {
                 val tempTargetActive = it.tempTargetDuration >= 0
@@ -363,6 +363,14 @@ class DataHandlerWear(
             if (serialized != sp.getString(R.string.key_scene_data, "")) {
                 sp.putString(R.string.key_scene_data, serialized)
                 TileService.getUpdater(context).requestUpdate(SceneTileService::class.java)
+            }
+        }
+        // Share the phone presets between the picker and the tile.
+        onEvent<EventData.TempTargetPresetList> {
+            val serialized = it.serialize()
+            if (serialized != sp.getString(R.string.key_temp_target_presets, "")) {
+                sp.putString(R.string.key_temp_target_presets, serialized)
+                TileService.getUpdater(context.applicationContext).requestUpdate(TempTargetTileService::class.java)
             }
         }
         onEvent<EventData.ActiveSceneState>(detail = { " active=${it.active}" }) {

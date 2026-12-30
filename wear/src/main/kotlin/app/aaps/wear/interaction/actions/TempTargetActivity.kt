@@ -58,7 +58,7 @@ class TempTargetActivity : RequestDialogActivity() {
         val targetFormat = if (isMGDL) NumberFormat.INTEGER else NumberFormat.DECIMAL_1
         val targetRange = if (isMGDL) Constants.TT_RANGE_MGDL else Constants.TT_RANGE_MMOL
         val targetDefault = if (isMGDL) 101.0 else 5.6
-        val unit = if (isMGDL) "mg/dL" else "mmol/L"
+        val unit = glucoseUnitLabel(isMGDL)
         val pageCount = if (isSingleTarget) 3 else 4
 
         setContent {
@@ -153,7 +153,7 @@ private fun TempTargetRequestScreen(
     val haptic = LocalHapticFeedback.current
     var confirmationSent by remember { mutableStateOf(false) }
     val format = if (isMGDL) NumberFormat.INTEGER else NumberFormat.DECIMAL_1
-    val unit = if (isMGDL) "mg/dL" else "mmol/L"
+    val unit = glucoseUnitLabel(isMGDL)
     val isRange = low != high
     val targetText = if (!isRange) "${format.format(low)} $unit"
     else "${format.format(low)} \u2013 ${format.format(high)} $unit"
