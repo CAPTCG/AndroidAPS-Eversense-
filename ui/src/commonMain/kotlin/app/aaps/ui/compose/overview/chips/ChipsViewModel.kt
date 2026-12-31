@@ -77,11 +77,14 @@ class ChipsViewModel(
 
     fun showIobInfo() {
         viewModelScope.launch {
-            val bolusIob = iobCobCalculator.calculateIobFromBolus().round()
+            val breakdown = iobCobCalculator.calculateBolusIobBreakdown()
+            val bolusIob = breakdown.total.round()
             val basalIob = iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended().round()
             val total = bolusIob.iob + basalIob.basaliob
             val message = listOf(
                 CoreUiStrings.bolus_iob_label to bolusIob.iob,
+                CoreUiStrings.afrezza_iob_label to breakdown.afrezzaIob,
+                CoreUiStrings.fiasp_bolus_iob_label to breakdown.fiaspIob,
                 CoreUiStrings.treatments_wizard_basaliob_label to basalIob.basaliob,
                 CoreUiStrings.iob to total
             ).joinToString("\n") { (label, insulin) ->

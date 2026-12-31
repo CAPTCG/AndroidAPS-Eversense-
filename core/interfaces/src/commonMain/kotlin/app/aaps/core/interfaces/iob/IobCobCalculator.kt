@@ -10,6 +10,9 @@ import app.aaps.core.interfaces.aps.MealData
 import app.aaps.core.interfaces.profile.EffectiveProfile
 import app.aaps.core.interfaces.profile.Profile
 
+/** Display breakdown from the same snapshot as the ordinary bolus total. */
+data class BolusIobBreakdown(val total: IobTotal, val afrezzaIob: Double, val fiaspIob: Double)
+
 interface IobCobCalculator {
 
     var ads: AutosensDataStore
@@ -67,6 +70,8 @@ interface IobCobCalculator {
      * @return calculated iob
      */
     suspend fun calculateIobFromBolus(): IobTotal
+
+    suspend fun calculateBolusIobBreakdown(): BolusIobBreakdown
 
     /**
      *  Calculate IOB of base basal insulin (usually not accounted towards IOB)

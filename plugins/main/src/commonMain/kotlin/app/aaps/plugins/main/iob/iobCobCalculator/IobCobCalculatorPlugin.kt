@@ -27,6 +27,7 @@ import app.aaps.core.interfaces.concurrent.aapsIoDispatcher
 import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.db.ProcessedTbrEbData
+import app.aaps.core.interfaces.iob.BolusIobBreakdown
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -561,6 +562,16 @@ class IobCobCalculatorPlugin(
 
     override suspend fun calculateIobFromBolus(): IobTotal = calculateIobFromBolusToTime(dateUtil.now(), includeFreshAfrezza = true)
 
+    override suspend fun calculateBolusIobBreakdown(): BolusIobBreakdown {
+        var afrezza = 0.0
+        var fiasp = 0.0
+        val total = calculateIobFromBolusToTime(dateUtil.now(), includeFreshAfrezza = true) { isAfrezza, label, iob ->
+            if (isAfrezza) afrezza += iob
+            else if (label.trim().substringBefore(' ').equals("Fiasp", ignoreCase = true)) fiasp += iob
+        }
+        return BolusIobBreakdown(total, afrezza, fiasp)
+    }
+
     /**
      * Calculate IobTotal from boluses and extended to provided timestamp.
      * NOTE: Only isValid == true boluses are included
@@ -570,7 +581,11 @@ class IobCobCalculatorPlugin(
      * @param toTime timestamp in milliseconds
      * @return calculated iob
      */
-    private suspend fun calculateIobFromBolusToTime(toTime: Long, includeFreshAfrezza: Boolean = false): IobTotal {
+    private suspend fun calculateIobFromBolusToTime(
+        toTime: Long,
+        includeFreshAfrezza: Boolean = false,
+        onContribution: ((isAfrezza: Boolean, label: String, iob: Double) -> Unit)? = null
+    ): IobTotal {
         val total = IobTotal(toTime)
         val divisor = preferences.get(DoubleKey.ApsAmaBolusSnoozeDivisor)
         devAssert(divisor > 0)
@@ -583,6 +598,7 @@ class IobCobCalculatorPlugin(
             val freshAfrezza = includeFreshAfrezza && isAfrezza && t.timestamp == toTime
             if (t.isValid && (t.timestamp < toTime || freshAfrezza) && (t.timestamp >= ordinaryStart || isAfrezza)) {
                 val tIOB = t.iobCalc(toTime)
+                onContribution?.invoke(isAfrezza, t.iCfg.insulinLabel, tIOB.iobContrib)
                 total.iob += tIOB.iobContrib
                 total.activity += tIOB.activityContrib
                 if (t.amount > 0 && t.timestamp > total.lastBolusTime) total.lastBolusTime = t.timestamp
@@ -597,11 +613,14 @@ class IobCobCalculatorPlugin(
             }
         }
 
-        total.plus(calculateIobToTimeFromExtendedBoluses(toTime))
+        total.plus(calculateIobToTimeFromExtendedBoluses(toTime, onContribution))
         return total
     }
 
-    private suspend fun calculateIobToTimeFromExtendedBoluses(toTime: Long): IobTotal {
+    private suspend fun calculateIobToTimeFromExtendedBoluses(
+        toTime: Long,
+        onContribution: ((Boolean, String, Double) -> Unit)?
+    ): IobTotal {
         val total = IobTotal(toTime)
         val now = dateUtil.now()
         val pumpInterface = activePlugin.activePump
@@ -617,6 +636,7 @@ class IobCobCalculatorPlugin(
                 }
                 val profile = profileFunction.getProfile(e.timestamp) ?: return total
                 val calc = e.iobCalc(toTime, profile)
+                onContribution?.invoke(false, profile.iCfg.insulinLabel, calc.iob)
                 total.plus(calc)
             }
         }

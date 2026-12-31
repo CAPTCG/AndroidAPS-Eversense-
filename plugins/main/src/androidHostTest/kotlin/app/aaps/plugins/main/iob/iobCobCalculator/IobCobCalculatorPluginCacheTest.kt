@@ -1,6 +1,8 @@
 package app.aaps.plugins.main.iob.iobCobCalculator
 
 import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.ICfg
+import app.aaps.core.data.model.iobCalc
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.concurrent.withLock
 import app.aaps.core.objects.insulin.AfrezzaDoseLogger
@@ -94,6 +96,21 @@ class IobCobCalculatorPluginCacheTest {
 
         whenever(dateUtil.now()).thenReturn(now + 1)
         assertThat(sut.calculateIobFromBolus().iob).isWithin(0.001).of(4.0)
+    }
+
+    @Test
+    fun `popup splits Afrezza and Fiasp without changing the bolus total`() = runBlocking {
+        val afrezza = BS(timestamp = now - hour, amount = 12.0, type = BS.Type.NORMAL, iCfg = ICfg("Afrezza", 23_076_000L, 3_300_000L))
+        val fiasp = BS(timestamp = now - hour, amount = 0.6, type = BS.Type.SMB, iCfg = ICfg("Fiasp 55m 10h U100", 36_000_000L, 3_300_000L))
+        val other = fiasp.copy(iCfg = fiasp.iCfg.copy(insulinLabel = "Other"))
+        whenever(persistenceLayer.getBolusesFromTime(any(), any())).thenReturn(listOf(afrezza, fiasp, other, fiasp.copy(isValid = false)))
+
+        val result = sut.calculateBolusIobBreakdown()
+
+        assertThat(result.total).isEqualTo(sut.calculateIobFromBolus())
+        assertThat(result.afrezzaIob).isWithin(1e-9).of(afrezza.iobCalc(now).iobContrib)
+        assertThat(result.fiaspIob).isWithin(1e-9).of(fiasp.iobCalc(now).iobContrib)
+        assertThat(result.total.iob - result.afrezzaIob - result.fiaspIob).isWithin(1e-9).of(other.iobCalc(now).iobContrib)
     }
 
     private fun calculateAt(time: Long) = runBlocking { sut.calculateFromTreatmentsAndTemps(time, profile) }

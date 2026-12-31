@@ -246,6 +246,8 @@
     <string name="copytolocalprofile">Create new profile from this profile?</string>
     <string name="wear_wizard_settings">Wear Wizard Settings</string>
     <string name="bolus_iob_label">Bolus IOB</string>
+    <string name="afrezza_iob_label">Afrezza IOB</string>
+    <string name="fiasp_bolus_iob_label">Fiasp bolus IOB</string>
     <string name="treatments_wizard_basaliob_label">Basal IOB</string>
     <string name="invalid">INVALID</string>
     <string name="login">Login</string>
