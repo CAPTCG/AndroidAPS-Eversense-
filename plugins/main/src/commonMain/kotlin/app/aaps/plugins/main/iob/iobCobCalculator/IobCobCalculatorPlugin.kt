@@ -5,6 +5,7 @@ import app.aaps.core.data.aps.BasalData
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.iob.CobInfo
 import app.aaps.core.data.model.BCR
+import app.aaps.core.data.model.AfrezzaInsulinModel
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.CA
 import app.aaps.core.data.model.EB
@@ -574,10 +575,11 @@ class IobCobCalculatorPlugin(
         val divisor = preferences.get(DoubleKey.ApsAmaBolusSnoozeDivisor)
         devAssert(divisor > 0)
 
-        val boluses = persistenceLayer.getBolusesFromTime(toTime - range(), true)
+        val ordinaryStart = toTime - range()
+        val boluses = persistenceLayer.getBolusesFromTime(minOf(ordinaryStart, toTime - AfrezzaInsulinModel.MAX_DURATION_MS), true)
 
         boluses.forEach { t ->
-            if (t.isValid && t.timestamp < toTime) {
+            if (t.isValid && t.timestamp < toTime && (t.timestamp >= ordinaryStart || AfrezzaInsulinModel.appliesTo(t))) {
                 val tIOB = t.iobCalc(toTime)
                 total.iob += tIOB.iobContrib
                 total.activity += tIOB.activityContrib

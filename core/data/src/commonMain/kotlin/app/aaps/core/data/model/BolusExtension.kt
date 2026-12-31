@@ -11,4 +11,5 @@ import app.aaps.core.data.iob.Iob
  */
 fun BS.iobCalc(time: Long): Iob =
     if (!isValid || type == BS.Type.PRIMING) Iob()
+    else if (AfrezzaInsulinModel.appliesTo(this)) AfrezzaInsulinModel.contributions(amount, (time - timestamp) / 60_000.0)
     else iCfg.iobCalcForTreatment(this, time)
