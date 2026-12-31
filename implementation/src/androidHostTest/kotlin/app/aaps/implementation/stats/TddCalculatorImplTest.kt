@@ -429,6 +429,23 @@ class TddCalculatorImplTest : TestBase() {
         verify(persistenceLayer, times(7)).insertOrUpdateCachedTotalDailyDose(any())
     }
 
+    @Test
+    fun `daily dose counts Afrezza equivalents alongside pump insulin`() = runTest {
+        givenIntervalWithoutBasal(fakingTemps = false)
+        val afrezza = BS(
+            timestamp = intervalStart, amount = 8.0, type = BS.Type.NORMAL,
+            iCfg = ICfg("Afrezza", 23_076_000L, 3_300_000L)
+        )
+        val other = afrezza.copy(amount = 2.0, iCfg = afrezza.iCfg.copy(insulinLabel = "Pump insulin"))
+        whenever(persistenceLayer.getBolusesFromTimeToTime(intervalStart, intervalEnd, true)).thenReturn(listOf(afrezza, other))
+        whenever(persistenceLayer.getExtendedBolusesActiveAt(intervalStart)).thenReturn(emptyList())
+        whenever(persistenceLayer.getExtendedBolusesStartingFromTimeToTime(intervalStart, intervalEnd, true)).thenReturn(emptyList())
+
+        val tdd = tddCalculator.calculateInterval(intervalStart, intervalEnd, allowMissingData = false)
+
+        assertThat(tdd?.bolusAmount).isWithin(0.0001).of(6.0)
+    }
+
     /**
      * The extended boluses are now read once for the whole interval instead of once per 5-minute step.
      * The result must stay the same as the old per-step `getExtendedBolusActiveAt`: one bolus already

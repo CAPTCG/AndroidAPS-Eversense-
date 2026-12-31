@@ -62,6 +62,19 @@ class AutotuneIobGoldenTest : TestBaseWithProfile() {
         inZone("Asia/Kathmandu") { runDay("iob_kathmandu.txt", Instant.parse("2022-05-21T10:00:00Z").toEpochMilliseconds()) }
     }
 
+    @Test
+    fun `Afrezza uses Trio IOB instead of the tuned pump curve`() {
+        val autotuneIob = AutotuneIob(aapsLogger, persistenceLayer, profileFunction, preferences, dateUtil, autotuneFS)
+        val inhaled = BS(
+            timestamp = 1_000L, amount = 8.0, type = BS.Type.NORMAL,
+            iCfg = ICfg("Afrezza", 23_076_000L, 3_300_000L)
+        )
+        autotuneIob.boluses.add(inhaled)
+
+        assertThat(autotuneIob.getIOB(inhaled.timestamp, iCfg).iob).isEqualTo(4.0)
+        assertThat(autotuneIob.getIOB(inhaled.timestamp + T.mins(200).msecs(), iCfg).iob).isEqualTo(0.0)
+    }
+
     /** A profile whose basal changes during the day, so a cut at the wrong hour picks a wrong rate. */
     private fun profile(): ProfileSealed.EPS = ProfileSealed.EPS(
         EPS(

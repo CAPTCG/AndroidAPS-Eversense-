@@ -47,6 +47,8 @@ object AfrezzaInsulinModel {
         return Constants(tau, scale / tau.pow(2), scale * (1 - a), tau * end * (1 - a))
     }
 
+    fun initialIob(labelledDose: Double): Double = labelledDose * POTENCY
+
     internal fun contributions(labelledDose: Double, minutes: Double): Iob {
         if (!labelledDose.isFinite() || labelledDose <= 0 || minutes < 0) return Iob()
         val (peak, end) = timing(labelledDose)
@@ -54,7 +56,7 @@ object AfrezzaInsulinModel {
         val initial = constants(peak, end)
         // Trio's guard for the zero denominator around 4.5077 labelled units.
         val curve = if (initial.c2 == 0.0) constants(peak.nextUp(), end) else initial
-        val insulin = labelledDose * POTENCY
+        val insulin = initialIob(labelledDose)
         val decay = exp(-minutes / curve.tau)
         val activity = insulin * curve.c0 * minutes * (1 - minutes / end) * decay
         val iob = insulin * (1 - curve.c1 * ((minutes.pow(2) / curve.c2 - minutes / curve.tau - 1) * decay + 1))

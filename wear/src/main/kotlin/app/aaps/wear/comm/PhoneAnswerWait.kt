@@ -47,6 +47,7 @@ internal val PHONE_SPINNER_MARGIN: Duration = 5.seconds
  */
 internal fun EventData.needsAnswerOfPhone(): Boolean = when (this) {
     is EventData.ActionBolusPreCheck,
+    is EventData.ActionAfrezzaPreCheck,
     is EventData.ActionECarbsPreCheck,
     is EventData.ActionFillPreCheck,
     is EventData.ActionFillPresetPreCheck,
@@ -67,6 +68,7 @@ internal fun EventData.needsAnswerOfPhone(): Boolean = when (this) {
 /** True for the message that the watch sends when the wearer taps the ✓ of a confirm screen. */
 internal fun EventData.isConfirmOfWearer(): Boolean = when (this) {
     is EventData.ActionBolusConfirmed,
+    is EventData.ActionAfrezzaConfirmed,
     is EventData.ActionECarbsConfirmed,
     is EventData.ActionFillConfirmed,
     is EventData.ActionProfileSwitchConfirmed,

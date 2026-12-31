@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aaps.core.data.model.BCR
+import app.aaps.core.data.model.AfrezzaInsulinModel
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.CA
 import app.aaps.core.data.model.iobCalc
@@ -294,7 +295,7 @@ internal fun MealLinkItem(
                             // On its own line and never cut short: its end is the concentration, the part
                             // that matters after an insulin change.
                             val activeLabel = profile?.iCfg?.insulinLabel
-                            if (bolus.iCfg.insulinLabel != activeLabel) {
+                            if (!AfrezzaInsulinModel.appliesTo(bolus) && bolus.iCfg.insulinLabel != activeLabel) {
                                 Text(
                                     text = bolus.iCfg.insulinLabel,
                                     fontSize = 11.sp,
@@ -308,7 +309,7 @@ internal fun MealLinkItem(
                         Text(
                             text = when (bolus.type) {
                                 BS.Type.SMB     -> stringResource(CoreUiStrings.smb_shortname)
-                                BS.Type.NORMAL  -> stringResource(CoreUiStrings.careportal_mealbolus)
+                                BS.Type.NORMAL  -> if (AfrezzaInsulinModel.appliesTo(bolus)) stringResource(app.aaps.core.interfaces.InterfacesStrings.inhaled_afrezza) else stringResource(CoreUiStrings.careportal_mealbolus)
                                 BS.Type.PRIMING -> stringResource(CoreUiStrings.prime_fill)
                             },
                             modifier = Modifier.padding(start = 8.dp),

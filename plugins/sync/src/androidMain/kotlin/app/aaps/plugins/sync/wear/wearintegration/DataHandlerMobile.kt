@@ -2,6 +2,9 @@ package app.aaps.plugins.sync.wear.wearintegration
 
 import android.app.NotificationManager
 import android.content.Context
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import android.content.res.Configuration
 import androidx.compose.ui.graphics.toArgb
 import app.aaps.core.data.configuration.Constants
@@ -195,8 +198,13 @@ class DataHandlerMobile(
     private val clientControlDispatcher: ClientControlActionDispatcher,
     private val insulinNowProvider: InsulinNowProvider,
     private val overviewDataCache: OverviewDataCache,
-    private val smbSwitch: SmbSwitch
+    private val smbSwitch: SmbSwitch,
+    private val afrezzaDoseLogger: AfrezzaDoseLogger
 ) {
+
+    private data class PendingAfrezza(val requestId: String, val source: String?, val units: Int, val expiresAt: Long)
+
+    private val pendingAfrezza = AtomicReference<PendingAfrezza>()
 
     // App lifetime: this is a @Singleton that subscribes in init and
     // never tears down. Dispatchers.IO because that is what the io scheduler gave these handlers, and
@@ -343,6 +351,8 @@ class DataHandlerMobile(
         // Same pre-init gate as every other handler here. These reach the wizard/batch path, and before
         // ConfigBuilder.initialize() has run verifySelectionInCategories() the active APS is still null, so a
         // dose recompute would hit ProfileSealed's "APS not defined" guard.
+        onControlEvent<EventData.ActionAfrezzaPreCheck> { handleAfrezzaPreCheck(it) }
+        onControlEvent<EventData.ActionAfrezzaConfirmed> { handleAfrezzaConfirmed(it) }
         onControlEvent<EventData.ActionFillPresetPreCheck> {
             if (rejectIfNotReady()) return@onControlEvent
             handleFillPresetPreCheck(it)
@@ -961,6 +971,34 @@ class DataHandlerMobile(
     }
 
     // internal (not private) so DataHandlerMobileWearBolusTest can drive it without RxBus scaffolding.
+    internal fun handleAfrezzaPreCheck(request: EventData.ActionAfrezzaPreCheck) {
+        if (rejectIfNotReady() || rejectIfAapsClient()) return
+        val message = AfrezzaDoseLogger.confirmationMessage(request.units)
+        if (message == null || request.sourceNodeId.isBlank() || !afrezzaDoseLogger.isAvailable) {
+            sendError("Afrezza is not configured or the cartridge size is invalid.")
+            return
+        }
+        val pending = PendingAfrezza(UUID.randomUUID().toString(), request.sourceNodeId, request.units, dateUtil.now() + 60_000L)
+        pendingAfrezza.set(pending)
+        sendToWear(EventData.ConfirmAction("Afrezza", message, EventData.ActionAfrezzaConfirmed(pending.requestId), deferConfirm = true))
+    }
+
+    internal suspend fun handleAfrezzaConfirmed(confirmation: EventData.ActionAfrezzaConfirmed) {
+        if (rejectIfNotReady() || rejectIfAapsClient()) return
+        val pending = pendingAfrezza.get()
+        if (pending == null || pending.requestId != confirmation.requestId || pending.source != confirmation.sourceNodeId ||
+            dateUtil.now() > pending.expiresAt || !pendingAfrezza.compareAndSet(pending, null)
+        ) {
+            sendError("The Afrezza confirmation expired or was already used.")
+            return
+        }
+        if (afrezzaDoseLogger.record(pending.units, Sources.Wear)) {
+            sendToWear(EventData.RemoteDelivered)
+        } else {
+            sendError("The Afrezza dose could not be recorded.")
+        }
+    }
+
     internal suspend fun handleBolusPreCheck(command: EventData.ActionBolusPreCheck) {
         // Role-transparent: MASTER caps + parks + authors lines locally; CLIENT relays a BatchPrepare to the master
         // (gated on masterReachable). The watch renders the master's lines and echoes back only the bolusId on confirm

@@ -2,7 +2,9 @@ package app.aaps.plugins.aps.autotune
 
 import app.aaps.core.data.configuration.Constants
 import app.aaps.core.data.iob.Iob
+import app.aaps.core.data.model.AfrezzaInsulinModel
 import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.iobCalc
 import app.aaps.core.data.model.CA
 import app.aaps.core.data.model.EB
 import app.aaps.core.data.model.GV
@@ -267,8 +269,10 @@ open class AutotuneIob(
         for (pos in boluses.indices) {
             val t = boluses[pos]
             if (!t.isValid) continue
-            if (t.timestamp > time || t.timestamp < time - iCfg.insulinEndTime) continue
-            val tIOB = t.iobCalc(time, iCfg)
+            val isAfrezza = AfrezzaInsulinModel.appliesTo(t)
+            val duration = if (isAfrezza) AfrezzaInsulinModel.MAX_DURATION_MS else iCfg.insulinEndTime
+            if (t.timestamp > time || t.timestamp < time - duration) continue
+            val tIOB = if (isAfrezza) t.iobCalc(time) else t.iobCalc(time, iCfg)
             if (detailedLog)
                 log(
                     "iobCalc;${t.ids.nightscoutId};$time;${t.timestamp};${tIOB.iobContrib};${tIOB.activityContrib};${dateUtil.dateAndTimeAndSecondsString(time)};${

@@ -1,6 +1,10 @@
 package app.aaps.plugins.main.iob.iobCobCalculator
 
+import app.aaps.core.data.model.BS
+import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.concurrent.withLock
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger
+import org.mockito.kotlin.anyOrNull
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.db.ProcessedTbrEbData
 import app.aaps.core.interfaces.notifications.NotificationManager
@@ -67,6 +71,29 @@ class IobCobCalculatorPluginCacheTest {
             persistenceLayer, mock<OverviewData>(), mock<CalculationWorkflow>(), mock<DecimalFormatter>(), mock<ProcessedTbrEbData>(),
             mock<CalculationSignalsEmitter>(), mock<NotificationManager>()
         ) { mock<OverviewDataCache>() }
+    }
+
+    @Test
+    fun `bolus calculator reads the freshly logged cartridge once`() = runBlocking {
+        val saved = mutableListOf<BS>()
+        whenever(persistenceLayer.insertOrUpdateBolus(any(), any(), any(), anyOrNull())).thenAnswer {
+            val bolus = it.getArgument<BS>(0)
+            saved += bolus
+            PersistenceLayer.TransactionResult<BS>().apply { inserted.add(bolus) }
+        }
+        whenever(persistenceLayer.getBolusesFromTime(any(), any())).thenAnswer { saved.toList() }
+        val logger = AfrezzaDoseLogger(mock<Config>(), persistenceLayer, dateUtil)
+
+        assertThat(logger.record(8)).isTrue()
+        assertThat(saved.single().timestamp).isEqualTo(now)
+        assertThat(saved.single().amount).isEqualTo(8.0)
+        assertThat(sut.calculateIobFromBolus().iob).isWithin(0.001).of(4.0)
+
+        whenever(dateUtil.now()).thenReturn(now - 1)
+        assertThat(sut.calculateIobFromBolus().iob).isEqualTo(0.0)
+
+        whenever(dateUtil.now()).thenReturn(now + 1)
+        assertThat(sut.calculateIobFromBolus().iob).isWithin(0.001).of(4.0)
     }
 
     private fun calculateAt(time: Long) = runBlocking { sut.calculateFromTreatmentsAndTemps(time, profile) }

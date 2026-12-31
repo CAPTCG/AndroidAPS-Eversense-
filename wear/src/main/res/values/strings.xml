@@ -510,4 +510,5 @@
     <string name="watch_direct_low">Low glucose</string>
     <string name="watch_direct_urgent_low">Urgent low glucose</string>
     <string name="watch_direct_low_message" comment="%1$s=glucose value with its number format, %2$s=trend arrow. Example: 62 ↘ - no reading from the phone for 15 minutes">%1$s %2$s - no reading from the phone for 15 minutes</string>
+    <string name="action_afrezza">Afrezza</string>
 </resources>

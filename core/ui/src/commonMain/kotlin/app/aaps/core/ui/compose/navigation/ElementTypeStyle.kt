@@ -62,6 +62,7 @@ fun ElementType.color(): Color = color(AapsTheme.elementColors)
 
 /** The colour of this element in the colour set [c]: for code that cannot read the theme, such as the widgets. */
 fun ElementType.color(c: ElementColors): Color = when (this) {
+    ElementType.AFREZZA,
     ElementType.INSULIN,
     ElementType.TREATMENT,
     ElementType.FILL                    -> c.insulin
@@ -130,6 +131,7 @@ fun ElementType.color(c: ElementColors): Color = when (this) {
 }
 
 fun ElementType.icon(): ImageVector = when (this) {
+    ElementType.AFREZZA                 -> IcBolus
     ElementType.INSULIN                 -> IcBolus
     ElementType.CARBS                   -> IcCarbs
     ElementType.BOLUS_WIZARD            -> IcCalculator
@@ -203,6 +205,7 @@ fun ElementCategory.label(): TextRef? = when (this) {
 }
 
 fun ElementType.label(): TextRef? = when (this) {
+    ElementType.AFREZZA                 -> app.aaps.core.interfaces.InterfacesStrings.inhaled_afrezza
     ElementType.INSULIN                 -> CoreUiStrings.overview_insulin_label
     ElementType.CARBS                   -> InterfacesStrings.carbs
     ElementType.BOLUS_WIZARD            -> CoreUiStrings.boluswizard
@@ -256,6 +259,7 @@ fun ElementType.label(): TextRef? = when (this) {
 }
 
 fun ElementType.description(): TextRef? = when (this) {
+    ElementType.AFREZZA                 -> app.aaps.core.interfaces.InterfacesStrings.inhaled_afrezza_comment
     ElementType.INSULIN                 -> CoreUiStrings.treatment_insulin_desc
     ElementType.CARBS                   -> CoreUiStrings.treatment_carbs_desc
     ElementType.BOLUS_WIZARD            -> CoreUiStrings.treatment_calculator_desc

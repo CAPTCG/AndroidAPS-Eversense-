@@ -2,6 +2,7 @@ package app.aaps.implementation.stats
 
 import androidx.collection.LongSparseArray
 import app.aaps.core.data.aps.AverageTDD
+import app.aaps.core.data.model.AfrezzaInsulinModel
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.TDD
 import app.aaps.core.data.model.latestRunningAt
@@ -203,7 +204,8 @@ class TddCalculatorImpl(
         persistenceLayer.getBolusesFromTimeToTime(startTime, endTime, true)
             .filter { it.type != BS.Type.PRIMING }
             .forEach { t ->
-                tdd.bolusAmount += t.amount
+                // Afrezza history stores cartridge units, while TDD sums equivalent units.
+                tdd.bolusAmount += if (AfrezzaInsulinModel.appliesTo(t)) AfrezzaInsulinModel.initialIob(t.amount) else t.amount
             }
         persistenceLayer.getCarbsFromTimeToTimeExpanded(startTime, endTime, true).forEach { t ->
             tdd.carbs += t.amount

@@ -559,7 +559,7 @@ class IobCobCalculatorPlugin(
      */
     private suspend fun range(): Long = ((profileFunction.getProfile()?.iCfg?.dia ?: Constants.DEFAULT_DIA) * 60 * 60 * 1000).toLong()
 
-    override suspend fun calculateIobFromBolus(): IobTotal = calculateIobFromBolusToTime(dateUtil.now())
+    override suspend fun calculateIobFromBolus(): IobTotal = calculateIobFromBolusToTime(dateUtil.now(), includeFreshAfrezza = true)
 
     /**
      * Calculate IobTotal from boluses and extended to provided timestamp.
@@ -570,7 +570,7 @@ class IobCobCalculatorPlugin(
      * @param toTime timestamp in milliseconds
      * @return calculated iob
      */
-    private suspend fun calculateIobFromBolusToTime(toTime: Long): IobTotal {
+    private suspend fun calculateIobFromBolusToTime(toTime: Long, includeFreshAfrezza: Boolean = false): IobTotal {
         val total = IobTotal(toTime)
         val divisor = preferences.get(DoubleKey.ApsAmaBolusSnoozeDivisor)
         devAssert(divisor > 0)
@@ -579,7 +579,9 @@ class IobCobCalculatorPlugin(
         val boluses = persistenceLayer.getBolusesFromTime(minOf(ordinaryStart, toTime - AfrezzaInsulinModel.MAX_DURATION_MS), true)
 
         boluses.forEach { t ->
-            if (t.isValid && t.timestamp < toTime && (t.timestamp >= ordinaryStart || AfrezzaInsulinModel.appliesTo(t))) {
+            val isAfrezza = AfrezzaInsulinModel.appliesTo(t)
+            val freshAfrezza = includeFreshAfrezza && isAfrezza && t.timestamp == toTime
+            if (t.isValid && (t.timestamp < toTime || freshAfrezza) && (t.timestamp >= ordinaryStart || isAfrezza)) {
                 val tIOB = t.iobCalc(toTime)
                 total.iob += tIOB.iobContrib
                 total.activity += tIOB.activityContrib

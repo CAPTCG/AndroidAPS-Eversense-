@@ -34,6 +34,7 @@ import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.CoreUiStrings
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger
 import app.aaps.core.objects.runningMode.RunningModeGuard
 import app.aaps.core.objects.wizard.QuickWizard
 import app.aaps.core.objects.wizard.QuickWizardEntry
@@ -102,6 +103,7 @@ class DataHandlerMobileWearBolusTest : TestBaseWithProfile() {
     @Mock private lateinit var wizardExecutor: WizardExecutor
     @Mock private lateinit var pump: PumpWithConcentration
     @Mock private lateinit var automation: Automation
+    @Mock private lateinit var afrezzaDoseLogger: AfrezzaDoseLogger
     private lateinit var sut: DataHandlerMobile
     @BeforeEach fun prepare() {
         sut = DataHandlerMobile(
@@ -113,7 +115,7 @@ class DataHandlerMobileWearBolusTest : TestBaseWithProfile() {
             ch, runningModeGuard, masterActionExecutor, batchExecutor, wizardExecutor,
             automation = automation, scenes = mock(), sceneActions = mock(), sceneCardSource = mock(), activeSceneSync = mock(),
             sceneChainResolver = mock(), sensitivityOverview = mock(), eatReminder = mock(), clientControlDispatcher = mock(),
-            insulinNowProvider = mock(), overviewDataCache = mock(), smbSwitch = mock()
+            insulinNowProvider = mock(), overviewDataCache = mock(), smbSwitch = mock(), afrezzaDoseLogger = afrezzaDoseLogger
         )
         // Confirm-title + error-title + client-reject string all go through the single-arg gs().
         doAnswer { "CONFIRM" }.whenever(rh).gs(any<TextRef>())
@@ -155,6 +157,30 @@ class DataHandlerMobileWearBolusTest : TestBaseWithProfile() {
     // QuickWizard + full Wizard relay through the role-transparent WizardExecutor.
     private suspend fun stubWizardPrepared(bolusId: Long, lines: List<ConfirmationLine>) =
         whenever(wizardExecutor.prepare(any(), any())).thenReturn(ActionProgress.Prepared(bolusId, lines))
+    @Test fun `Afrezza confirmation logs once and only from the requesting watch`() = runTest {
+        whenever(config.appInitialized).thenReturn(true)
+        whenever(afrezzaDoseLogger.isAvailable).thenReturn(true)
+        whenever(afrezzaDoseLogger.record(8, Sources.Wear)).thenReturn(true)
+        val request = EventData.ActionAfrezzaPreCheck(8).apply { sourceNodeId = "watch" }
+        val confirm = capturedConfirm { sut.handleAfrezzaPreCheck(request) }
+        verifyBlocking(afrezzaDoseLogger, never()) { record(any(), any()) }
+        assertThat(confirm.message).contains("8 U cartridge")
+        assertThat(confirm.message).contains("Initial amount counted for IOB: 4 U")
+        assertThat(confirm.deferConfirm).isTrue()
+
+        val command = confirm.returnCommand as EventData.ActionAfrezzaConfirmed
+        val wrongWatch = capturedConfirm {
+            sut.handleAfrezzaConfirmed(command.copy().apply { sourceNodeId = "other-watch" })
+        }
+        assertThat(wrongWatch.returnCommand).isInstanceOf(EventData.Error::class.java)
+        verifyBlocking(afrezzaDoseLogger, never()) { record(any(), any()) }
+
+        command.sourceNodeId = "watch"
+        assertThat(captureAll { sut.handleAfrezzaConfirmed(command) }).containsExactly(EventData.RemoteDelivered)
+        val replay = capturedConfirm { sut.handleAfrezzaConfirmed(command) }
+        assertThat(replay.returnCommand).isInstanceOf(EventData.Error::class.java)
+        verifyBlocking(afrezzaDoseLogger) { record(8, Sources.Wear) }
+    }
     @Test fun `bolus precheck relays via BatchExecutor and ships bolusId plus master lines`() = runTest {
         stubBatchPrepared(
             bolusId = 4242L,
