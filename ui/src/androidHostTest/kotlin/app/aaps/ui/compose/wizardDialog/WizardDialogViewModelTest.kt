@@ -3,6 +3,14 @@ package app.aaps.ui.compose.wizardDialog
 import androidx.lifecycle.SavedStateHandle
 import app.aaps.core.data.model.BolusWizardData
 import app.aaps.core.data.model.GV
+import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.core.data.pump.defs.PumpDescription
+import app.aaps.core.data.ue.Sources
+import app.aaps.core.interfaces.aps.IobTotal
+import app.aaps.core.interfaces.pump.PumpWithConcentration
+import app.aaps.core.objects.constraints.ConstraintObject
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger
+import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.time.T
@@ -58,6 +66,8 @@ import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.stub
 import org.mockito.kotlin.whenever
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class WizardDialogViewModelTest {
@@ -85,6 +95,7 @@ internal class WizardDialogViewModelTest {
     private val smbBeingDelivered = MutableStateFlow(false)
     private val bolusWizardProvider: () -> BolusWizard = mock()
 
+    @Mock private lateinit var afrezzaLogger: AfrezzaDoseLogger
     private lateinit var sut: WizardDialogViewModel
 
     private val mainDispatcher = StandardTestDispatcher()
@@ -102,12 +113,50 @@ internal class WizardDialogViewModelTest {
         whenever(commandQueue.smbBeingDelivered).thenReturn(smbBeingDelivered)
         whenever(rxBus.toFlow(EventAutosensCalculationFinished::class)).thenReturn(MutableSharedFlow())
         Dispatchers.setMain(mainDispatcher)
-        sut = WizardDialogViewModel(
-            SavedStateHandle(), bolusWizardProvider, constraintChecker, profileFunction, profileUtil,
+        sut = createViewModel(SavedStateHandle())
+    }
+
+    private fun createViewModel(state: SavedStateHandle) = WizardDialogViewModel(
+            state, bolusWizardProvider, constraintChecker, profileFunction, profileUtil,
             profileRepository, activePlugin, ch, iobCobCalculator, persistenceLayer, preferences, config,
             rh, dateUtil, decimalFormatter, aapsLogger, runningModeGuard, automation, wizardExecutor, rxBus,
-            CoroutineScope(UnconfinedTestDispatcher()), commandQueue
+            CoroutineScope(UnconfinedTestDispatcher()), commandQueue, afrezzaLogger
         )
+
+    @Test
+    fun `preview leaves history untouched and logging does not start a pump bolus`() = runTest {
+        givenWizardsThatCalculate()
+        val pump = mock<PumpWithConcentration>()
+        whenever(activePlugin.activePump).thenReturn(pump)
+        whenever(pump.pumpDescription).thenReturn(PumpDescription())
+        whenever(pump.isInitialized()).thenReturn(true)
+        whenever(profileFunction.getUnits()).thenReturn(GlucoseUnit.MGDL)
+        whenever(constraintChecker.getMaxCarbsAllowed()).thenReturn(ConstraintObject(100, aapsLogger))
+        whenever(constraintChecker.getMaxBolusAllowed()).thenReturn(ConstraintObject(5.0, aapsLogger))
+        whenever(rh.gs(CoreUiStrings.active)).thenReturn("Active")
+        whenever(iobCobCalculator.ads).thenReturn(mock())
+        whenever(iobCobCalculator.calculateIobFromBolus()).thenReturn(IobTotal(0))
+        whenever(iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended()).thenReturn(IobTotal(0))
+        whenever(afrezzaLogger.isAvailable).thenReturn(true)
+        whenever(afrezzaLogger.record(8, Sources.InsulinDialog)).thenReturn(true)
+        sut = createViewModel(SavedStateHandle(mapOf("carbs" to "60")))
+        advanceUntilIdle()
+
+        sut.previewAfrezza(8)
+        advanceUntilIdle()
+        assertThat(sut.uiState.value.afrezzaPreviewPumpBolus).isEqualTo(0.0)
+        assertThat(sut.hasAction()).isFalse()
+        sut.deliverManualWizard()
+        sut.recordOnly()
+        verifyNoInteractions(wizardExecutor)
+        assertThat(mockingDetails(afrezzaLogger).invocations.none { it.method.name == "record" }).isTrue()
+
+        sut.recordPreviewedAfrezza()
+        advanceUntilIdle()
+        verify(afrezzaLogger).record(8, Sources.InsulinDialog)
+        verifyNoInteractions(wizardExecutor)
+        assertThat(sut.uiState.value.afrezzaPreviewUnits).isNull()
+        assertThat(sut.uiState.value.carbs).isEqualTo(60)
     }
 
     // The BG field is sent to the master with the other inputs. Filled once when the wizard opened, it dosed on a BG

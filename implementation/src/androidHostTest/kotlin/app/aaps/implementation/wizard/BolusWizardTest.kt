@@ -28,6 +28,8 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 
 class BolusWizardTest : TestBaseWithProfile() {
 
@@ -187,6 +189,21 @@ class BolusWizardTest : TestBaseWithProfile() {
         )
         assertThat(bw.insulinFromCarbs).isWithin(0.001).of(5.0)
         assertThat(bw.calculatedTotalInsulin).isWithin(0.001).of(5.0)
+    }
+
+    @Test
+    fun `planned Afrezza reduces the estimate without recording a treatment`() = runBlocking {
+        val profile = setupProfile(4.0, 8.0, 20.0, 12.0, bolusIob = 1.0)
+        val result = createWizard().doCalc(
+            profile, "", null, carbs = 60, cob = 0.0, bg = 0.0, correction = 0.0,
+            useBg = false, useCob = false, includeBolusIOB = true, includeBasalIOB = true,
+            useSuperBolus = false, useTT = false, useTrend = false, useAlarm = false,
+            previewBolusIob = 2.0
+        )
+        assertThat(result.calculatedTotalInsulin).isWithin(0.001).of(2.0)
+        assertThat(result.insulinFromBolusIOB).isWithin(0.001).of(1.0)
+        assertThat(runCatching { result.executeRecordOnly() }.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
+        verify(persistenceLayer, never()).insertOrUpdateBolusCalculatorResult(any())
     }
 
     @Test

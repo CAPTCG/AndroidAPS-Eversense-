@@ -1,5 +1,8 @@
 package app.aaps.ui.compose.wizardDialog
 
+import app.aaps.core.data.model.AfrezzaInsulinModel
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -94,7 +97,8 @@ class WizardDialogViewModel(
     // Unqualified: the graph binds the one application scope with and without @ApplicationScope
     // (AppCoroutineBindings), so this is the same instance.
     private val appScope: CoroutineScope,
-    private val commandQueue: CommandQueue
+    private val commandQueue: CommandQueue,
+    private val afrezzaDoseLogger: AfrezzaDoseLogger
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(WizardDialogUiState())
@@ -412,6 +416,42 @@ class WizardDialogViewModel(
         recalculateSuspend()
     }
 
+    val canPreviewAfrezza: Boolean get() = afrezzaDoseLogger.isAvailable
+
+    fun previewAfrezza(units: Int) {
+        val state = uiState.value
+        if (!canPreviewAfrezza || state.carbs <= 0 || !state.useIOB || state.savingAfrezza ||
+            AfrezzaDoseLogger.recordedAmount(units) == null
+        ) return
+        wizard = null
+        _uiState.update { it.copy(afrezzaPreviewUnits = units, afrezzaPreviewPumpBolus = null, afrezzaSaveFailed = false, okVisible = false) }
+        recalculate()
+    }
+
+    fun closeAfrezzaPreview() {
+        if (uiState.value.savingAfrezza || uiState.value.afrezzaPreviewUnits == null) return
+        _uiState.update { it.copy(afrezzaPreviewUnits = null, afrezzaPreviewPumpBolus = null, afrezzaSaveFailed = false) }
+        recalculate()
+    }
+
+    fun recordPreviewedAfrezza() {
+        val state = uiState.value
+        val units = state.afrezzaPreviewUnits ?: return
+        if (state.afrezzaPreviewPumpBolus == null || state.savingAfrezza || state.afrezzaSaveFailed || !canPreviewAfrezza) return
+        _uiState.update { it.copy(savingAfrezza = true) }
+        viewModelScope.launch {
+            val recorded = try {
+                afrezzaDoseLogger.record(units)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            _uiState.update { it.copy(savingAfrezza = false, afrezzaSaveFailed = !recorded) }
+            if (recorded) closeAfrezzaPreview()
+        }
+    }
+
     // --- Calculation ---
 
     private fun recalculate() {
@@ -488,11 +528,16 @@ class WizardDialogViewModel(
             state.useTrend,
             state.alarmChecked,
             state.notes,
-            state.carbTime
+            state.carbTime,
+            previewBolusIob = state.afrezzaPreviewUnits?.let { AfrezzaInsulinModel.initialIob(it.toDouble()) } ?: 0.0
         )
 
         // A newer calculation started meanwhile: its result counts, not this one
         if (calculation != calculations) return
+        if (state.afrezzaPreviewUnits != null) {
+            _uiState.update { it.copy(afrezzaPreviewPumpBolus = w.data.insulinAfterConstraints) }
+            return
+        }
         wizard = w
 
         // Update temp target availability
@@ -565,6 +610,7 @@ class WizardDialogViewModel(
      */
     fun recordOnly() {
         val state = uiState.value
+        if (state.afrezzaPreviewUnits != null || wizard == null) return
         appScope.launch {
             wizard?.executeRecordOnly(
                 eCarbsGrams = state.eCarbs,
@@ -590,6 +636,7 @@ class WizardDialogViewModel(
      */
     fun deliverManualWizard() {
         val state = uiState.value
+        if (state.afrezzaPreviewUnits != null) return
         val effectiveCarbs = state.carbsType.carbsNow(state.carbs)
         // null → recompute on the master's active profile (index 0 = "Active"); else the selected stored profile by name.
         val profileName = if (state.selectedProfileIndex == 0) null else state.profileNames.getOrNull(state.selectedProfileIndex)

@@ -20,6 +20,10 @@ data class WizardDialogUiState(
     val directCorrection: Double = 0.0,
     val carbTime: Int = 0,
     val notes: String = "",
+    val afrezzaPreviewUnits: Int? = null,
+    val afrezzaPreviewPumpBolus: Double? = null,
+    val savingAfrezza: Boolean = false,
+    val afrezzaSaveFailed: Boolean = false,
     val selectedProfileIndex: Int = 0,
 
     // Toggles

@@ -8,6 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import app.aaps.core.objects.insulin.AfrezzaDoseLogger
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -148,6 +151,60 @@ fun WizardDialogScreen(
     var showNoAction by rememberSaveable { mutableStateOf(false) }
     var showRecordOnly by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showAfrezzaPreview by rememberSaveable { mutableStateOf(false) }
+    var confirmInhalation by rememberSaveable { mutableStateOf(false) }
+
+    if (showAfrezzaPreview && confirmInhalation && uiState.afrezzaPreviewUnits == null) {
+        LaunchedEffect(Unit) {
+            showAfrezzaPreview = false
+            confirmInhalation = false
+        }
+    } else if (showAfrezzaPreview) {
+        val units = uiState.afrezzaPreviewUnits
+        val remaining = uiState.afrezzaPreviewPumpBolus
+        val close = {
+            viewModel.closeAfrezzaPreview()
+            showAfrezzaPreview = false
+            confirmInhalation = false
+        }
+        AlertDialog(
+            onDismissRequest = { if (!uiState.savingAfrezza) close() },
+            title = { Text(if (confirmInhalation) "Confirm inhalation" else "Preview Afrezza") },
+            text = {
+                Column {
+                    when {
+                        uiState.afrezzaSaveFailed -> Text("Could not confirm the save. Check treatment history before trying again.")
+                        confirmInhalation && units != null -> Text(AfrezzaDoseLogger.confirmationMessage(units).orEmpty())
+                        else -> {
+                            Text("Select a cartridge to preview. No dose is saved.")
+                            FlowRow {
+                                listOf(4, 8, 12).forEach { size ->
+                                    TextButton(onClick = { viewModel.previewAfrezza(size) }) {
+                                        Text(if (units == size) "$size U selected" else "$size U")
+                                    }
+                                }
+                            }
+                            if (remaining != null) Text("Estimated pump bolus after limits: ${viewModel.decimalFormatter.to2Decimal(remaining)} U")
+                            if (units != null && remaining == null) Text("Calculating…")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (confirmInhalation) {
+                    TextButton(
+                        enabled = !uiState.savingAfrezza && !uiState.afrezzaSaveFailed && remaining != null,
+                        onClick = viewModel::recordPreviewedAfrezza
+                    ) { Text("Record Afrezza only") }
+                } else if (remaining != null) {
+                    TextButton(onClick = { confirmInhalation = true }) { Text("Continue to logging") }
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !uiState.savingAfrezza, onClick = close) { Text("Cancel") }
+            }
+        )
+    }
 
     // Settings bottom sheet
     if (showSettings) {
@@ -221,7 +278,10 @@ fun WizardDialogScreen(
         onCalculationExpandToggle = viewModel::toggleCalculationExpanded,
         onNavigateBack = onNavigateBack,
         onConfirmClick = { showConfirmation = true },
-        onSettingsClick = { showSettings = true }
+        onSettingsClick = { showSettings = true },
+        onAfrezzaPreview = if (viewModel.canPreviewAfrezza && uiState.carbs > 0 && uiState.useIOB && uiState.hasResult) {
+            { showAfrezzaPreview = true }
+        } else null
     )
 }
 
@@ -249,7 +309,8 @@ internal fun WizardDialogContent(
     onCalculationExpandToggle: () -> Unit,
     onNavigateBack: () -> Unit,
     onConfirmClick: () -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    onAfrezzaPreview: (() -> Unit)? = null
 ) {
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
@@ -288,43 +349,54 @@ internal fun WizardDialogContent(
             }
         },
         bottomBar = {
-            // The button shows only the amounts, so a screen reader would say just "2.5 U" and never
-            // what pressing it does. The verb only: the Texts below are still read, so repeating the
-            // amounts here would have them announced twice. This also sidesteps the insulin/carbs
-            // branching, which no single template could join without leaving a gap.
-            val confirmDescription = stringResource(CoreUiStrings.confirm)
-            Button(
-                onClick = {
-                    focusManager.clearFocus()
-                    onConfirmClick()
-                },
-                enabled = uiState.okVisible && !uiState.waitsForSmb,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .bottomBarSafeArea()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .semantics { contentDescription = confirmDescription }
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                if (uiState.totalInsulin > 0.0) {
-                    Text(stringResource(InterfacesStrings.format_insulin_units, uiState.totalInsulin))
+            Column {
+                onAfrezzaPreview?.let { open ->
+                    TextButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            open()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Preview Afrezza + pump insulin") }
                 }
-                if (uiState.totalInsulin > 0.0 && (uiState.effectiveCarbs > 0 || uiState.eCarbs > 0)) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-                if (uiState.effectiveCarbs > 0 || uiState.eCarbs > 0) {
-                    Text(
-                        if (uiState.eCarbs > 0) stringResource(CoreUiStrings.format_carbs_split, uiState.effectiveCarbs, uiState.eCarbs)
-                        else stringResource(InterfacesStrings.format_carbs, uiState.effectiveCarbs)
+                // The button shows only the amounts, so a screen reader would say just "2.5 U" and never
+                // what pressing it does. The verb only: the Texts below are still read, so repeating the
+                // amounts here would have them announced twice. This also sidesteps the insulin/carbs
+                // branching, which no single template could join without leaving a gap.
+                val confirmDescription = stringResource(CoreUiStrings.confirm)
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        onConfirmClick()
+                    },
+                    enabled = uiState.okVisible && !uiState.waitsForSmb,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bottomBarSafeArea()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .semantics { contentDescription = confirmDescription }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
                     )
-                }
-                if (!uiState.okVisible) {
-                    Text(stringResource(CoreUiStrings.ok))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    if (uiState.totalInsulin > 0.0) {
+                        Text(stringResource(InterfacesStrings.format_insulin_units, uiState.totalInsulin))
+                    }
+                    if (uiState.totalInsulin > 0.0 && (uiState.effectiveCarbs > 0 || uiState.eCarbs > 0)) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    if (uiState.effectiveCarbs > 0 || uiState.eCarbs > 0) {
+                        Text(
+                            if (uiState.eCarbs > 0) stringResource(CoreUiStrings.format_carbs_split, uiState.effectiveCarbs, uiState.eCarbs)
+                            else stringResource(InterfacesStrings.format_carbs, uiState.effectiveCarbs)
+                        )
+                    }
+                    if (!uiState.okVisible) {
+                        Text(stringResource(CoreUiStrings.ok))
+                    }
                 }
             }
         }

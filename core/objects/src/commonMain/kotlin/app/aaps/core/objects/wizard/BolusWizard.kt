@@ -142,6 +142,7 @@ class BolusWizard(
     private var carbTime: Int = 0
     var usePercentage: Boolean = false
     var positiveIOBOnly: Boolean = false
+    private var previewOnly = false
     private var source: Sources = Sources.WizardDialog
 
     suspend fun doCalc(
@@ -166,7 +167,8 @@ class BolusWizard(
         usePercentage: Boolean = false,
         totalPercentage: Double = 100.0,
         positiveIOBOnly: Boolean = false,
-        source: Sources = Sources.WizardDialog
+        source: Sources = Sources.WizardDialog,
+        previewBolusIob: Double = 0.0
     ): BolusWizard {
 
         this.profile = profile
@@ -190,6 +192,7 @@ class BolusWizard(
         this.usePercentage = usePercentage
         this.totalPercentage = totalPercentage
         this.positiveIOBOnly = positiveIOBOnly
+        previewOnly = previewBolusIob != 0.0
         this.source = source
 
         // Insulin from BG
@@ -231,7 +234,7 @@ class BolusWizard(
         insulinFromBolusIOB = if (includeBolusIOB) bolusIob.iob else 0.0
         insulinFromBasalIOB = if (includeBasalIOB) basalIob.basaliob else 0.0
 
-        var calculatedTotalIOB = insulinFromBolusIOB + insulinFromBasalIOB
+        var calculatedTotalIOB = insulinFromBolusIOB + insulinFromBasalIOB + previewBolusIob
         calculatedTotalIOB = if (positiveIOBOnly && calculatedTotalIOB < 0.0) 0.0 else -calculatedTotalIOB
 
         // Insulin from correction
@@ -494,6 +497,7 @@ class BolusWizard(
      * bolus does not come here: it goes to the master's [app.aaps.core.interfaces.bolus.MasterActionExecutor.confirm].
      */
     suspend fun executeRecordOnly(eCarbsGrams: Int = 0, eCarbsDelayMinutes: Int = 0, eCarbsDurationHours: Int = 0) {
+        check(!previewOnly) { "A hypothetical bolus calculation cannot be recorded" }
         if (accepted) {
             aapsLogger.debug(LTag.UI, "guarding: already accepted")
             return
