@@ -4,12 +4,10 @@ import androidx.annotation.VisibleForTesting
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.plugin.PluginType
-import app.aaps.core.data.pump.defs.ManufacturerType
 import app.aaps.core.data.pump.defs.PumpDescription
-import app.aaps.core.data.pump.defs.PumpType
+import app.aaps.core.data.pump.defs.PumpModel
 import app.aaps.core.data.pump.defs.TimeChangeType
 import app.aaps.core.data.time.T
-import app.aaps.core.data.ue.DriverLogSource
 import app.aaps.core.data.ue.LogSource
 import app.aaps.core.interfaces.InterfacesStrings
 import app.aaps.core.interfaces.concurrent.AapsLock
@@ -28,7 +26,6 @@ import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.protection.ProtectionCheck
 import app.aaps.core.interfaces.pump.BolusProgressData
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
-import app.aaps.core.interfaces.pump.OmnipodDash
 import app.aaps.core.interfaces.pump.PatchPump
 import app.aaps.core.interfaces.pump.PendingPatchChange
 import app.aaps.core.interfaces.pump.Pump
@@ -52,7 +49,6 @@ import app.aaps.core.interfaces.rx.events.EventRefreshOverview
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.keys.interfaces.TextRef.Companion.withArgs
-import app.aaps.core.ui.compose.icons.IcPluginOmnipod
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.core.ui.compose.pump.BleReadyCheck
 import app.aaps.pump.omnipod.common.EventOmnipodDashPumpValuesChanged
@@ -103,6 +99,7 @@ import app.aaps.pump.omnipod.common.history.data.InitialResult
 import app.aaps.pump.omnipod.common.history.data.ResolvedResult
 import app.aaps.pump.omnipod.common.history.data.TempBasalRecord
 import app.aaps.pump.omnipod.common.ui.activationErrorText
+import app.aaps.pump.omnipod.common.ui.compose.IcPluginOmnipod
 import app.aaps.pump.omnipod.dash.history.database.HistoryRecordDao
 import app.aaps.pump.omnipod.dash.ui.compose.DashPodFaultTexts
 import app.aaps.pump.omnipod.dash.ui.compose.OmnipodDashComposeContent
@@ -138,9 +135,6 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
-
-/** The name of this driver in the user log. */
-internal val OmnipodDashLogSource = DriverLogSource("OmnipodDash")
 
 @SingleIn(AppScope::class)
 @Inject
@@ -217,7 +211,7 @@ class OmnipodDashPumpPlugin(
         private const val STATUS_CHECK_INTERVAL_MS = (60L * 1000)
         private const val RESERVOIR_OVER_50_UNITS_DEFAULT = 75.0
 
-        private val pumpDescription = PumpDescription().fillFor(PumpType.OMNIPOD_DASH)
+        private val pumpDescription = PumpDescription().fillFor(OmnipodDashPumpModel)
     }
 
     /** The check that runs every minute while the driver runs, see [onStart]. */
@@ -277,7 +271,7 @@ class OmnipodDashPumpPlugin(
             isAbsolute = true,
             type = PumpSync.TemporaryBasalType.PUMP_SUSPEND,
             pumpId = start, // we don't use this, just make sure it's unique
-            pumpType = PumpType.OMNIPOD_DASH,
+            pumpType = OmnipodDashPumpModel,
             pumpSerial = pumpSerial
         )
         if (recorded) forgetStopTime()
@@ -491,7 +485,7 @@ class OmnipodDashPumpPlugin(
                         timestamp = bolusHistoryEntry.createdAt,
                         amount = PumpInsulin(deliveredUnits),
                         pumpId = bolusHistoryEntry.pumpId(),
-                        pumpType = PumpType.OMNIPOD_DASH,
+                        pumpType = OmnipodDashPumpModel,
                         pumpSerial = serialNumber(),
                         type = bolusInfoType
                     )
@@ -515,6 +509,12 @@ class OmnipodDashPumpPlugin(
         null
     }
 
+    /** Why the pod stopped a bolus. After a reset also that the amount AAPS counts can be more than the pod gave. */
+    private fun stoppedBolusText(): String = listOfNotNull(
+        podFaultText(),
+        if (podStateManager.countersReset) rh.gs(OmnipodCommonStrings.omnipod_common_bolus_counted_in_full) else null
+    ).joinToString("\n")
+
     override suspend fun setNewBasalProfile(profile: PumpProfile): PumpEnactResult {
         if (!podStateManager.isActivationCompleted) {
             // Pod not activated yet — deferred, not an actual write. enacted=false => no PROFILE_SET_OK.
@@ -527,7 +527,7 @@ class OmnipodDashPumpPlugin(
 
     private suspend fun setNewBasalProfile(profile: Profile, historyType: OmnipodCommandType): PumpEnactResult {
         var deliverySuspended = false
-        val basalProgram = mapProfileToBasalProgram(profile, PumpType.OMNIPOD_DASH)
+        val basalProgram = mapProfileToBasalProgram(profile, OmnipodDashPumpModel)
         return toPumpEnactResult {
             executeProgrammingCommand(
                 pre = {
@@ -758,7 +758,7 @@ class OmnipodDashPumpPlugin(
             return false
         }
         val running = podStateManager.basalProgram
-        val equal = (mapProfileToBasalProgram(profile, PumpType.OMNIPOD_DASH) == running)
+        val equal = (mapProfileToBasalProgram(profile, OmnipodDashPumpModel) == running)
         aapsLogger.info(LTag.PUMP, "set: $equal. profile=$profile, running=$running")
         return equal
     }
@@ -831,7 +831,7 @@ class OmnipodDashPumpPlugin(
             val serial = serialNumber()
             pluginScope.launch {
                 try {
-                    pumpSync.insertAnnouncement(error = text, pumpId = currentTimeMillis(), pumpType = PumpType.OMNIPOD_DASH, pumpSerial = serial)
+                    pumpSync.insertAnnouncement(error = text, pumpId = currentTimeMillis(), pumpType = OmnipodDashPumpModel, pumpSerial = serial)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -942,11 +942,12 @@ class OmnipodDashPumpPlugin(
                     }
                 }
                 // A pod in alarm that gave less than asked stopped the bolus on its own. What it gave is counted, but
-                // the bolus is not a success. A bolus given in full before the alarm still is.
-                val podStoppedBolus = podStateManager.isPodKaput &&
+                // the bolus is not a success. A bolus given in full before the alarm still is. After a reset the pod does
+                // not say what it gave.
+                val podStoppedBolus = podStateManager.countersReset || podStateManager.isPodKaput &&
                     deliveredBolusAmount < requestedBolusAmount - PodConstants.POD_PULSE_BOLUS_UNITS / 2
                 pumpEnactResultProvider().success(!podStoppedBolus).enacted(true).bolusDelivered(deliveredBolusAmount).also {
-                    if (podStoppedBolus) it.comment(podFaultText() ?: "")
+                    if (podStoppedBolus) it.comment(stoppedBolusText())
                 }
             } catch (error: Exception) {
                 rethrowIfCancelled(error)
@@ -1121,7 +1122,7 @@ class OmnipodDashPumpPlugin(
             amount = PumpInsulin(requestedBolusAmount),
             type = bolusType,
             pumpId = historyEntry.pumpId(),
-            pumpType = PumpType.OMNIPOD_DASH,
+            pumpType = OmnipodDashPumpModel,
             pumpSerial = serialNumber()
         )
         aapsLogger.debug(LTag.PUMP, "pumpSyncBolusStart: $ret")
@@ -1229,7 +1230,7 @@ class OmnipodDashPumpPlugin(
             isAbsolute = true,
             type = tbrType,
             pumpId = historyEntry.pumpId(),
-            pumpType = PumpType.OMNIPOD_DASH,
+            pumpType = OmnipodDashPumpModel,
             pumpSerial = serialNumber()
         )
         if (tbrType == PumpSync.TemporaryBasalType.PUMP_SUSPEND) {
@@ -1323,8 +1324,7 @@ class OmnipodDashPumpPlugin(
     }
 
     override val pumpDescription: PumpDescription = Companion.pumpDescription
-    override fun manufacturer(): ManufacturerType = ManufacturerType.Insulet
-    override fun model(): PumpType = pumpDescription.pumpType
+    override fun model(): PumpModel = OmnipodDashPumpModel
     override fun serialNumber(): String = podStateManager.uniqueId?.toString() ?: Constants.PUMP_SERIAL_FOR_FAKE_TBR
     override val isFakingTempsByExtendedBoluses: Boolean = false
 
@@ -1427,7 +1427,7 @@ class OmnipodDashPumpPlugin(
 
     private suspend fun resumeDelivery(): PumpEnactResult {
         return pumpSync.expectedPumpState().profile?.let { profile ->
-            val command = omnipodManager.setBasalProgram(mapProfileToBasalProgram(profile, PumpType.OMNIPOD_DASH), hasBasalBeepEnabled())
+            val command = omnipodManager.setBasalProgram(mapProfileToBasalProgram(profile, OmnipodDashPumpModel), hasBasalBeepEnabled())
             toPumpEnactResult {
                 try {
                     executeProgrammingCommand(
@@ -1484,7 +1484,7 @@ class OmnipodDashPumpPlugin(
         return try {
             val profile = pumpSync.expectedPumpState().profile
                 ?: throw IllegalStateException("No profile set")
-            val basalProgram = mapProfileToBasalProgram(profile, PumpType.OMNIPOD_DASH)
+            val basalProgram = mapProfileToBasalProgram(profile, OmnipodDashPumpModel)
             aapsLogger.debug(LTag.PUMPCOMM, "Mapped profile to basal program. profile=$profile, basalProgram=$basalProgram")
             omnipodManager.activatePodPart2(basalProgram, expirationReminderHoursBeforeShutdown, expirationAlarmHoursBeforeShutdown).collect()
             podStateManager.updateExpirationAlertSettings(expirationReminderEnabled, expirationReminderHours, expirationAlarmEnabled, expirationAlarmHours)
@@ -1500,20 +1500,20 @@ class OmnipodDashPumpPlugin(
             pumpSync.syncStopTemporaryBasalWithPumpId(
                 timestamp = currentTimeMillis(),
                 endPumpId = currentTimeMillis(),
-                pumpType = PumpType.OMNIPOD_DASH,
+                pumpType = OmnipodDashPumpModel,
                 pumpSerial = Constants.PUMP_SERIAL_FOR_FAKE_TBR
             )
             pumpSync.connectNewPump()
             pumpSync.insertTherapyEventIfNewWithTimestamp(
                 timestamp = currentTimeMillis(),
                 type = TE.Type.CANNULA_CHANGE,
-                pumpType = PumpType.OMNIPOD_DASH,
+                pumpType = OmnipodDashPumpModel,
                 pumpSerial = podStateManager.uniqueId?.toString() ?: "n/a"
             )
             pumpSync.insertTherapyEventIfNewWithTimestamp(
                 timestamp = currentTimeMillis(),
                 type = TE.Type.INSULIN_CHANGE,
-                pumpType = PumpType.OMNIPOD_DASH,
+                pumpType = OmnipodDashPumpModel,
                 pumpSerial = podStateManager.uniqueId?.toString() ?: "n/a"
             )
             notificationManager.dismiss(NotificationId.OMNIPOD_POD_NOT_ATTACHED)
@@ -1828,6 +1828,9 @@ class OmnipodDashPumpPlugin(
             podStateManager.activeCommand?.sendError = e
             aapsLogger.error(LTag.PUMP, "Error executing command", e)
         }
+        // Only the answer to this command can have changed the pod status here. A later answer cannot tell any more whether
+        // a pod that reset took the command.
+        if (podStateManager.isPodKaput) podStateManager.activeCommand?.answeredWithFault = true
         // No check for an open command here: the command made one just before, so a missing one is an error.
         history.updateFromState(podStateManager)
         var denied = false
@@ -1887,7 +1890,7 @@ class OmnipodDashPumpPlugin(
                     val ret = pumpSync.syncStopTemporaryBasalWithPumpId(
                         historyEntry.createdAt,
                         historyEntry.pumpId(),
-                        PumpType.OMNIPOD_DASH,
+                        OmnipodDashPumpModel,
                         serialNumber()
                     )
                     aapsLogger.info(LTag.PUMP, "syncStopTemporaryBasalWithPumpId ret=$ret pumpId=${historyEntry.pumpId()}")
@@ -1910,7 +1913,7 @@ class OmnipodDashPumpPlugin(
                     pumpSync.syncStopTemporaryBasalWithPumpId(
                         historyEntry.createdAt,
                         historyEntry.pumpId(),
-                        PumpType.OMNIPOD_DASH,
+                        OmnipodDashPumpModel,
                         serialNumber()
                     )
                     podStateManager.tempBasal = null
@@ -1940,7 +1943,7 @@ class OmnipodDashPumpPlugin(
                     pumpSync.syncStopTemporaryBasalWithPumpId(
                         historyEntry.createdAt,
                         historyEntry.pumpId(),
-                        PumpType.OMNIPOD_DASH,
+                        OmnipodDashPumpModel,
                         serialNumber()
                     )
                     // The confirmed basal program resumes delivery, so clear the zero basal kept during suspension.
@@ -1958,7 +1961,7 @@ class OmnipodDashPumpPlugin(
                     aapsLogger.info(LTag.PUMPCOMM, "temporary basal denied. PumpId: ${historyEntry.pumpId()}")
                     pumpSync.invalidateTemporaryBasalWithPumpId(
                         historyEntry.pumpId(),
-                        PumpType.OMNIPOD_DASH,
+                        OmnipodDashPumpModel.id,
                         serialNumber()
                     )
                 } else {
@@ -1981,7 +1984,7 @@ class OmnipodDashPumpPlugin(
                 if (!confirmation.success) {
                     pumpSync.invalidateTemporaryBasalWithPumpId(
                         historyEntry.pumpId(),
-                        PumpType.OMNIPOD_DASH,
+                        OmnipodDashPumpModel.id,
                         serialNumber()
                     )
                     podStateManager.tempBasal = null
@@ -2017,7 +2020,7 @@ class OmnipodDashPumpPlugin(
                             timestamp = historyEntry.createdAt,
                             amount = PumpInsulin(0.0),
                             pumpId = historyEntry.pumpId(),
-                            pumpType = PumpType.OMNIPOD_DASH,
+                            pumpType = OmnipodDashPumpModel,
                             pumpSerial = serialNumber(),
                             type = null // denied before delivery
                         )
@@ -2040,7 +2043,7 @@ class OmnipodDashPumpPlugin(
                                 timestamp = bolusHistoryEntry.createdAt,
                                 amount = PumpInsulin(deliveredUnits),
                                 pumpId = bolusHistoryEntry.pumpId(),
-                                pumpType = PumpType.OMNIPOD_DASH,
+                                pumpType = OmnipodDashPumpModel,
                                 pumpSerial = serialNumber(),
                                 type = bolusInfoType
                             )
@@ -2083,7 +2086,7 @@ class OmnipodDashPumpPlugin(
             val ret = pumpSync.syncStopTemporaryBasalWithPumpId(
                 currentTimeMillis(), // Note: It would be nice if TBR end could be estimated, but this will add a lot of complexity
                 tbr.id,
-                PumpType.OMNIPOD_DASH,
+                OmnipodDashPumpModel,
                 serialNumber()
             )
             aapsLogger.info(LTag.PUMP, "syncStopTemporaryBasalWithPumpId ret=$ret pumpId=${tbr.id}")
@@ -2112,7 +2115,7 @@ class OmnipodDashPumpPlugin(
         pumpSync.insertAnnouncement(
             error = rh.gs(OmnipodDashStrings.temp_basal_out_of_sync),
             pumpId = currentTimeMillis(),
-            pumpType = PumpType.OMNIPOD_DASH,
+            pumpType = OmnipodDashPumpModel,
             pumpSerial = serialNumber()
         )
     }
