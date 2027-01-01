@@ -49,6 +49,7 @@ import app.aaps.wear.interaction.actions.CarbActivity
 import app.aaps.wear.interaction.actions.ECarbActivity
 import app.aaps.wear.interaction.actions.FillActivity
 import app.aaps.wear.interaction.actions.AfrezzaActivity
+import app.aaps.wear.interaction.actions.ProfilePickerActivity
 import app.aaps.wear.interaction.actions.ProfileSwitchActivity
 import app.aaps.wear.interaction.actions.QuickSnoozeActivity
 import app.aaps.wear.interaction.actions.RunningModePickerActivity
@@ -411,6 +412,12 @@ object WearMemberInjectors {
     @IntoMap
     @ClassKey(PreferenceMenuActivity::class)
     fun bindPreferenceMenuActivity(injector: MembersInjector<PreferenceMenuActivity>): MembersInjector<*> = injector
+
+    @Provides
+    @FeatureMemberInjectors
+    @IntoMap
+    @ClassKey(ProfilePickerActivity::class)
+    fun bindProfilePickerActivity(injector: MembersInjector<ProfilePickerActivity>): MembersInjector<*> = injector
 
     @Provides
     @FeatureMemberInjectors
