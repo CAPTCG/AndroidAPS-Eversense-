@@ -107,7 +107,9 @@ class PluginLifetimeWorkScanTest {
     /** Production Kotlin sources, keyed by `<package path>/<SimpleName>.kt`, so a class maps to its file. */
     private fun sourceIndex(root: File): Map<String, File> {
         val skip = listOf("/build/", "/src/test", "/src/androidTest", "/src/appTest", "/src/androidHostTest", "/src/commonTest", "/src/iosTest")
+        // Skip generated trees before descending. Other Gradle tasks can rebuild them during this scan.
         return root.walkTopDown()
+            .onEnter { it.name !in setOf("build", ".gradle", ".git", ".kotlin") }
             .filter { it.isFile && it.extension == "kt" }
             .map { it to it.invariantSeparatorsPath }
             .filterNot { (_, path) -> skip.any { path.contains(it) } }
