@@ -6,10 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.aaps.core.keys.LongComposedKey
 import app.aaps.core.ui.compose.AapsTheme
 import app.aaps.core.ui.compose.LocalConfig
-import app.aaps.core.ui.compose.LocalPreferences
 
 /**
  * @see VersionOverlayPreview
@@ -19,14 +17,9 @@ fun VersionOverlay(
     modifier: Modifier = Modifier,
 ) {
     val config = LocalConfig.current
-    val preferences = LocalPreferences.current
     if (config.APS || config.PUMPCONTROL) {
         val colors = AapsTheme.generalColors
-        val versionColor = when {
-            config.COMMITTED                                                          -> colors.versionCommitted
-            preferences.get(LongComposedKey.AppExpiration, config.VERSION_NAME) != 0L -> colors.versionWarning
-            else                                                                      -> colors.versionUncommitted
-        }
+        val versionColor = if (config.COMMITTED) colors.versionCommitted else colors.versionUncommitted
         Text(
             text = "${config.VERSION_NAME} (${config.HEAD.substring(0, minOf(4, config.HEAD.length))})",
             color = versionColor,

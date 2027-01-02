@@ -41,13 +41,8 @@ import app.aaps.settingsstore.SaveFailureWarning
 import app.aaps.settingsstore.IdleWorkerFactory
 import app.aaps.settingsstore.SettingsUnreadableNotification
 import app.aaps.utils.configureLeakCanary
-import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.crashlytics.FirebaseCrashlytics
-import com.google.firebase.remoteconfig.FirebaseRemoteConfig
-import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
-import com.google.firebase.remoteconfig.FirebaseRemoteConfigValue
-import com.google.firebase.remoteconfig.remoteConfig
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
 import io.reactivex.rxjava3.exceptions.UndeliverableException
 import io.reactivex.rxjava3.plugins.RxJavaPlugins
@@ -61,9 +56,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
 import rxdogtag2.RxDogTag
 import java.io.IOException
 import java.util.Locale
@@ -115,7 +107,6 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
             .build()
 
     private val aapsLogger get() = metroGraphs.aapsLogger
-    private val versionCheckersUtils get() = metroGraphs.versionCheckerUtils
     private val sp get() = metroGraphs.keyValueStore
     private val preferences get() = metroGraphs.preferences
     private val config get() = metroGraphs.config
@@ -214,10 +205,7 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
             aapsLogger.debug("Remote: " + config.REMOTE)
             aapsLogger.debug("Phone: " + Build.MANUFACTURER + " " + Build.MODEL)
             registerLocalBroadcastReceiver()
-            setupRemoteConfig()
-
-            // trigger here to see the new version on app start after an update
-            handler.postDelayed({ versionCheckersUtils.triggerCheckVersion() }, 30000)
+            FirebaseApp.initializeApp(this@MainApp)
         }
 
         override fun startKeepAlive() {
@@ -471,53 +459,6 @@ class MainApp : Application(), MetroMemberInjector, MetroViewModelFactoryOwner, 
         unregisterReceiver(networkReceiver)
         unregisterReceiver(chargingReceiver)
         unregisterReceiver(btReceiver)
-    }
-
-    private fun setupRemoteConfig() {
-        FirebaseApp.initializeApp(this)
-        Firebase.remoteConfig.also { firebaseRemoteConfig ->
-
-            firebaseRemoteConfig.setConfigSettingsAsync(
-                FirebaseRemoteConfigSettings
-                    .Builder()
-                    .setMinimumFetchIntervalInSeconds(3600)
-                    .build()
-            )
-            firebaseRemoteConfig
-                .fetchAndActivate()
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) {
-                        aapsLogger.debug("RemoteConfig received successfully")
-                        // It was put in by reflection on a writable property, which crashed the start when the two
-                        // types here fell out of step. The checker keeps the order of its three sources itself.
-                        // No usable value keeps the built-in definitions (remoteVersionDefinitions).
-                        val remote = remoteVersionDefinitions(firebaseRemoteConfig.getValue("defs")) ?: return@addOnCompleteListener
-                        versionCheckersUtils.setRemoteDefinition(remote)
-                    } else aapsLogger.error("RemoteConfig fetch failed")
-                }
-        }
-    }
-
-    /**
-     * The version definitions from the remote config, or null to keep the ones built into the app.
-     *
-     * A fetch can succeed with no value for `defs`, and then `getString` gives "". Parsing that threw and crashed the app
-     * on every start (Crashlytics, 2026-11, an emulator build; why it got no value is not known, the template has a
-     * default value). A value that is no JSON object, after a typo in the console, would crash every app at once, so it
-     * is refused the same way.
-     */
-    private fun remoteVersionDefinitions(defs: FirebaseRemoteConfigValue): JsonObject? {
-        if (defs.source == FirebaseRemoteConfig.VALUE_SOURCE_STATIC) {
-            aapsLogger.error("RemoteConfig has no version definitions, keeping the built-in ones")
-            return null
-        }
-        return try {
-            Json.parseToJsonElement(defs.asString()).jsonObject
-        } catch (e: IllegalArgumentException) {
-            // Also SerializationException, which is an IllegalArgumentException.
-            aapsLogger.error("RemoteConfig version definitions are not a JSON object, keeping the built-in ones", e)
-            null
-        }
     }
 
     override fun onTerminate() {
