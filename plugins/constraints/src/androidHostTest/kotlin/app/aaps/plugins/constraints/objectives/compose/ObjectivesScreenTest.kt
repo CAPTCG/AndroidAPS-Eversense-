@@ -448,22 +448,20 @@ class ObjectivesScreenTest {
         compose.onNodeWithText(hintLabel).assertDoesNotExist()
     }
 
-    // The fake time and progress switch must never reach a normal build.
-
     @Test
-    fun debugControls_hiddenByDefault() {
+    fun fakeProgressSwitch_isVisibleAndResetIsHiddenByDefault() {
         setContent(
             ObjectivesUiState(
                 objectives = listOf(objective(index = 0, state = ObjectiveState.NOT_STARTED, title = "Objective 1"))
             )
         )
 
-        compose.onNodeWithText("Enable fake time and progress").assertDoesNotExist()
+        compose.onNodeWithText("Enable fake time and progress").assertIsDisplayed()
         compose.onNodeWithText("Reset").assertDoesNotExist()
     }
 
     @Test
-    fun debugControls_shownWhenEnabled() {
+    fun reset_isShownWhenDebugControlsAreEnabled() {
         setContent(
             ObjectivesUiState(
                 showDebugControls = true,

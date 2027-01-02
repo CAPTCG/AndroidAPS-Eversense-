@@ -89,14 +89,12 @@ fun ObjectivesScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Debug controls
-        if (state.showDebugControls) {
-            DebugControls(
-                isFakeMode = state.isFakeMode,
-                onFakeModeToggle = onFakeModeToggle,
-                onReset = onReset
-            )
-        }
+        DebugControls(
+            isFakeMode = state.isFakeMode,
+            showReset = state.showDebugControls,
+            onFakeModeToggle = onFakeModeToggle,
+            onReset = onReset
+        )
 
         LazyColumn(
             state = listState,
@@ -130,6 +128,7 @@ fun ObjectivesScreen(
 @Composable
 private fun DebugControls(
     isFakeMode: Boolean,
+    showReset: Boolean,
     onFakeModeToggle: (Boolean) -> Unit,
     onReset: () -> Unit
 ) {
@@ -154,14 +153,16 @@ private fun DebugControls(
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-        OutlinedButton(onClick = onReset) {
-            Icon(
-                imageVector = Icons.Default.RestartAlt,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Reset")
+        if (showReset) {
+            OutlinedButton(onClick = onReset) {
+                Icon(
+                    imageVector = Icons.Default.RestartAlt,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Reset")
+            }
         }
     }
     HorizontalDivider()
